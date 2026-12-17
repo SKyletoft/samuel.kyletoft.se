@@ -29,3 +29,29 @@ step : ∀ (state: State, command: Command) → State ∧ Response
 (ignoring that there is no builtin, automatically imported `∧`-type. I usually alias `a × b = Σ a (_ → b)`.)
 
 This function doesn't just tell us what steps are valid, however, it also says that all state, command pairs must have a resulting state and response, something we might not want, though in this case we do.
+
+We could also represent it as a type generic over input and output values, with invalid steps being empty:
+
+```agda
+data Step : State → Command → State → Response → Set
+```
+
+This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse.
+
+How do we then describe anything happening?
+
+Let's start with describing the action of sending out a tweet. First we need to actually define our State, Command and Response types:
+
+```agda
+Post : Set
+Post = String
+
+data Command : Set where
+  send-tweet : Post → Command
+
+data State : Set where
+  state : List Post
+
+data Response : Set where
+  ok : Response
+```
