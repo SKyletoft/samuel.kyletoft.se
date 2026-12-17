@@ -1,4 +1,10 @@
-# Formal Twitter: My adventures in formal specification
+# Formal Twitter: My Adventures In Formal Specification
+
+Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th December 2026 [REMEBMER TO UPDATE ME] -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
+
+*Who is this for? Assumed background?*
+
+AI Disclosure: All my logic has been reviewed by an AI because I am an idiot
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
 One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small twitter-like.
@@ -7,14 +13,69 @@ One proposed solution is to give the AI much more rigorous formal specifications
 
 A specification is any document describing the expected behaviour of any system. A formal specification here just refers to a specification written in a way that can be used as a basis for mathematical proofs about it. We'll be using the proof assistant [Agda](https://wiki.portal.chalmers.se/agda/pmwiki.php).
 
-Proof assistants are programming languages + tooling that rely on a correspondence between the language and its type system and some form of formal logic, often using dependent types and Curry-Howard-correspondence. Simply this means that you can encode your desired statement as a type and if you can provide of a value of that type, the statement must be true. Your basic logical connectives exist in typical functional type systems:
+Proof assistants are programming languages + tooling that rely on a correspondence between the language and its type system and some form of formal logic, often using dependent types and Curry-Howard-correspondence. Simply this means that you can encode your desired statement as a type and if you can provide of a value of that type, the statement must be true. Your basic logical building blocks exist in typical functional type systems:
 
-AND is a struct/tuple, OR is a union/enum, IMPLICATION is a function, the unit type is TRUE and the empty type is FALSE.
+AND (`∧`) is a struct/tuple, OR (`∨`) is a union/enum, IMPLICATION (`→`) is a function, the unit type is TRUE (`⊤`) and the empty type is FALSE (`⊥`).
 
 All programs are proofs, it's just that most don't prove anything interesting. 42 is a proof that numbers exist.
 The important detail is that our language doesn't really have escape hatches and all programs must terminate, so we can't just implement a proof of anything through infinite recursion.
 
 The goal here is then to write an Agda program that describes our desired behaviour and to then write some proofs about it to show that our specification leads to what we expect.
+
+## Agda Syntax Primer
+<details>
+<summary>Hopefully you can skip this, but in case you're not familiar with Haskell-like syntaxes.</summary>
+
+```agda
+a : b
+a = c
+```
+This is a definition of a, with type b of value c. Equivalent to `b a = c` in C-like syntax.
+
+```agda
+data Suit : Set where
+  Hearts   : Suit
+  Spades   : Suit
+  Diamonds : Suit
+  Clubs    : Suit
+```
+This is a definition of type `Suit` which is a Rust-style enum with four variants. Note that Agda uses `Set` to be the type of a type (with some caveats for mathematical consistency that aren't relevant for us today).
+
+```agda
+data Card : Set where
+  Joker  :              Card
+  Number : Nat → Suit → Card
+```
+And just like Rust variants can also carry data. This is the equivalent of:
+```rust
+enum Card {
+	Joker,
+	Number(Natural, Suit)
+}
+```
+
+And our types may be generic over other types:
+```agda
+data Maybe a : Set where
+  Just    : a → Maybe a
+  Nothing :     Maybe a
+```
+
+but we have one extra power: Some variants may only exist for some types we are generic over:
+```agda
+data StringOrEmptyType a : Set where
+  S : String → StringOrEmptyType String
+```
+`StringOrEmptyType Nat` is a valid type, but the `S` constructor can't construct it, it can only construct values of `StringOrEmptyType String`, so the final type has no values.
+
+Expand on:
+```agda
+∀ (...) →  ...
+∃[ ... ] → ...
+⊥
+¬ x
+```
+</details>
 
 ## Formal semantics
 
@@ -26,7 +87,7 @@ While a social media platform is not a programming language, we can still use a 
 step : ∀ (state: State, command: Command) → State ∧ Response
 ```
 
-(ignoring that there is no builtin, automatically imported `∧`-type. I usually alias `a × b = Σ a (_ → b)`.)
+(ignoring that there is no built-in, automatically imported `∧`-type. I usually alias `a × b = Σ a (_ → b)`.)
 
 This function doesn't just tell us what steps are valid, however, it also says that all state, command pairs must have a resulting state and response, something we might not want, though in this case we do.
 
@@ -40,7 +101,7 @@ This has a bit more flexibility up front but doesn't bring totality proofs by de
 
 How do we then describe anything happening?
 
-Let's start with describing the action of sending out a tweet. First we need to actually define our State, Command and Response types:
+Let's start with describing the action of sending out a tweet. First we need to actually define our State, Command and Response types. We'll start simple with Posts just being Strings:
 
 ```agda
 Post : Set
@@ -50,8 +111,85 @@ data Command : Set where
   send-tweet : Post → Command
 
 data State : Set where
-  state : List Post
+  all-posts : List Post
 
 data Response : Set where
   ok : Response
 ```
+
+We can then create our first `Step` constructor:
+
+```agda
+data Step : State → Command → State → Response → Set
+  sucessful-post :
+    ∀ (before after : State) →
+    ∀ (p : Post) →
+    Step before (send-tweet p) after ok
+```
+
+For any states before and after, and any post p, it is a valid step to transition from before to after with the command `send-tweet p` with the response `ok`.
+
+Except this isn't quite what we want. Our forall bounds are too wide, we don't actually require the post to exist afterwards, so let's fix that.
+First we define what it means for a list to contain something and then we add the precondition that the after-list contains the new post:
+
+```agda
+data _∈_ (x : a) : List a → Set where
+  -- The pair of an element and the list containing that element
+  -- as it's first item proves that the item is in a list
+  here  : ∀ {xs}            → x ∈ (x ∷ xs)
+  -- The proof that it exists later in a list is also proof that
+  -- it exists in the list
+  there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
+
+data Step : State → Command → State → Response → Set
+  sucessful-post :
+    ∀ (before after : State) →
+    ∀ (p : Post) →
+    p ∈ State.all-posts after →
+    Step before (send-tweet p) after ok
+```
+
+There, now we've added a requirement that the tweet must also exist after it's been posted. But this is still too relaxed. We have said nothing about keeping all other tweets. And we have made the big mistake I made way too many times before I learned: we have bound ourselves too closely to a specific data structure. Doing this either forces our implementation to use it, in which case why are we writing a spec in Agda instead of just writing the entire program? or it makes us write a bunch of proofs that our final choice of data structures are equivalent with the ones we chose in the spec.
+
+So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
+
+```agda
+data State : Set where
+  all-posts : Nat → Maybe Post
+```
+
+And as we haven't imposed any requirements on order or that the ids are contiguous, let's move the key out to an opaque marker type:
+
+```agda
+postulate PostId : Set
+
+data Stat : Set where
+  all-posts : PostId → Maybe Post
+```
+
+We can then much more easily say what we want in our step:
+
+```agda
+data Step : State → Command → State → Response → Set
+  sucessful-post :
+    ∀ (before after : State) →
+    ∀ (pid : PostId) →
+    ∀ (p : Post) →
+    Step.all-posts before pid ≡ nothing →
+    Step.all-posts after pid ≡ just p →
+    (∀ (pid' p') → Step.all-posts before pid' ≡ just p' → Step.all-posts after pid' ≡ just p') →
+    Step before (send-tweet p) after ok
+```
+
+
+
+...
+
+* pros and cons
+
+* totality - both pro and con
+* function: implies more concrete data structures, though not required
+* type: can handwave away requirements
+
+
+...
