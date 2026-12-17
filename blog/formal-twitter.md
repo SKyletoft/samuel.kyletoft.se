@@ -4,7 +4,9 @@ Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th Decem
 
 *Who is this for? Assumed background?*
 
-AI Disclosure: All my logic has been reviewed by an AI because I am an idiot
+Should I just use record syntax?
+
+AI Disclosure: All my logic has been reviewed by an AI because I am an idiot.
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
 One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small twitter-like.
@@ -17,10 +19,12 @@ Proof assistants are programming languages + tooling that rely on a corresponden
 
 AND (`∧`) is a struct/tuple, OR (`∨`) is a union/enum, IMPLICATION (`→`) is a function, the unit type is TRUE (`⊤`) and the empty type is FALSE (`⊥`).
 
+The slightly more advanced THERE EXISTS (`∃`) and FORALL (`∀`) aren't a part of your normal type systems, but they are here in Agda, so we'll be using them.
+
 All programs are proofs, it's just that most don't prove anything interesting. 42 is a proof that numbers exist.
 The important detail is that our language doesn't really have escape hatches and all programs must terminate, so we can't just implement a proof of anything through infinite recursion.
 
-The goal here is then to write an Agda program that describes our desired behaviour and to then write some proofs about it to show that our specification leads to what we expect.
+The goal here is then to write an Agda program that describes (but doesn't actually implement) our desired behaviour and to then write some proofs about it to show that our specification leads to what we expect. It's a way to make sure your plans are coherent in a computer checkable way, as opposed to plain English which only you can reason about.
 
 ## Agda Syntax Primer
 <details>
@@ -63,7 +67,7 @@ data Maybe a : Set where
 
 but we have one extra power: Some variants may only exist for some types we are generic over:
 ```agda
-data StringOrEmptyType a : Set where
+data StringOrEmptyType : Set → Set where
   S : String → StringOrEmptyType String
 ```
 `StringOrEmptyType Nat` is a valid type, but the `S` constructor can't construct it, it can only construct values of `StringOrEmptyType String`, so the final type has no values.
@@ -74,12 +78,13 @@ Expand on:
 ∃[ ... ] → ...
 ⊥
 ¬ x
+records
 ```
 </details>
 
 ## Formal semantics
 
-Despite most people only really being familiar with the word through a dismissive "it's just semantics", semantics are really everything that matters and the saying is wrong. Formal semantics are the part of formal language specifications that describe their behaviour (as opposed to the surface syntax) and have two major strategies of how to write them: Big step and small step. Big step semantics take a bunch of preconditions and present the result. Small step semantics describe the relationship between each step or state of a program.
+Despite most people only really being familiar with the word through a dismissive "it's just semantics", semantics are really everything that matters and the saying is wrong. Operational semantics are the part of formal language specifications that describe their behaviour (as opposed to the surface syntax) and have two major strategies of how to write them: Big step and small step. Big step semantics take a bunch of preconditions and present the result. Small step semantics describe the relationship between each step or state of a program.
 
 While a social media platform is not a programming language, we can still use a small step semantics to describe how our state is affected by each incoming request. This means that we want to describe a function from one state and an action received by a user to a new, possibly changed, state and a response, which in Agda is spelt as:
 
@@ -110,11 +115,13 @@ Post = String
 data Command : Set where
   send-tweet : Post → Command
 
-data State : Set where
-  all-posts : List Post
-
 data Response : Set where
   ok : Response
+
+record State : Set where
+  constructor state
+  field
+    all-posts : List Post
 ```
 
 We can then create our first `Step` constructor:
@@ -154,8 +161,10 @@ There, now we've added a requirement that the tweet must also exist after it's b
 So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
 
 ```agda
-data State : Set where
-  all-posts : Nat → Maybe Post
+record State : Set where
+  constructor state
+  field
+    post-at : Nat → Maybe Post
 ```
 
 And as we haven't imposed any requirements on order or that the ids are contiguous, let's move the key out to an opaque marker type:
@@ -163,25 +172,154 @@ And as we haven't imposed any requirements on order or that the ids are contiguo
 ```agda
 postulate PostId : Set
 
-data Stat : Set where
-  all-posts : PostId → Maybe Post
+record State : Set where
+  constructor state
+  field
+    post-at : PostId → Maybe Post
 ```
 
-We can then much more easily say what we want in our step:
+We can then much more easily say what we actually want in our step:
 
 ```agda
-data Step : State → Command → State → Response → Set
+data Step : State → Command → State → Response → Set where
   sucessful-post :
     ∀ (before after : State) →
     ∀ (pid : PostId) →
     ∀ (p : Post) →
-    Step.all-posts before pid ≡ nothing →
-    Step.all-posts after pid ≡ just p →
-    (∀ (pid' p') → Step.all-posts before pid' ≡ just p' → Step.all-posts after pid' ≡ just p') →
+    Step.post-at before pid ≡ nothing →
+    Step.post-at after pid  ≡ just p →
+    (∀ pid' →
+      pid ≢ pid' →
+      Step.post-at before pid' ≡ Step.post-at after pid') →
     Step before (send-tweet p) after ok
 ```
 
+Let's add authentication next. How to represent session tokens is an implementation detail, so just postulate that.
+We also need the status of a session token, and an account.
 
+```agda
+postulate SessionId : Set
+
+data SessionStatus : Set where
+  unused : SessionStatus
+  active : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+```
+
+and then we can add them to our `State` type:
+
+```agda
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+```
+
+This then introduces a new problem. What if we have a session that points at an account that doesn't exist? We could require a proof of that on every step that touches sessions or accounts, or we could just add a proof to our `State`.
+
+```agda
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+
+    all-sessions-are-valid :
+      ∀ (sid : SessionId) →
+      ∀ (username account) →
+      session-at sid ≡ active username →
+      account-at username ≡ just account
+```
+
+Except we have now fallen down the second easy mistake to make! ∀-scoping. While a naïve reading might think this says forall session ids, if there's an active session there, that account must exist, what it actually says is forall sessionids, usernames and accounts, the session id must point at an active session for that username and that user might exist. That means that one session id must point to *all* accounts and that all accounts must exist.
+
+This is not what we want, so how do we fix it? The problem is that a variable that we just need in the conclusion is universally scoped, so we need to narrow it to just the line it's in. That is a use case for ∃, there exists.
+
+```agda
+record State : Set where
+  constructor state
+  field
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
+
+    only-valid-sessions :
+      ∀ (sid username) →
+      session-at sid ≡ active username →
+      ∃[ account ] account-at username ≡ just account
+```
+
+We can then require authentication to tweet:
+
+```agda
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text : String
+
+data Command : Set where
+  send-tweet : SessionId → String → Command
+
+data Step : State → Command → State → Response → Set where
+  sucessful-post :
+    ∀ (before after : State) →
+    ∀ (pid : PostId) →
+    ∀ (sid : SessionId) →
+    ∀ (username : String) →
+    State.session-at sid ≡ just username → -- session exists check
+    State.post-at before pid ≡ nothing →
+    State.post-at after pid  ≡ just (post author text) →
+    (∀ pid' →
+      pid ≢ pid' →
+      State.post-at before pid' ≡ State.post-at after pid') →
+    -- Added new unchanged checks
+    State.account-at before ≡ State.account-at after →
+    State.session-at before ≡ State.session-at after →
+    Step before (send-tweet sid text) after ok
+```
+
+And repeat the validity check for usernames in posts against existing accounts:
+
+```agda
+record State : Set where
+  constructor state
+  field
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
+
+    only-valid-sessions :
+      ∀ (sid username) →
+      session-at sid ≡ active username →
+      ∃[ account ] account-at username ≡ just account
+    only-valid-post-authors :
+      ∀ (pid post author) →
+      post-at pid ≡ just post →
+      Post.author post ≡ author →
+      ∃[ account ] account-at author ≡ just account
+```
+
+Let's say we also want an ordered list of all posts made in chronological order, newest first.
+
+```agda
+    newest-first : List PostId
+
+    only-valid-posts :
+      ∀ (pid) →
+      pid ∈ newest-first →
+      ∃[ post ] post-at pid ≡ just post
+```
+
+But that only says that all posts in newest-first are real posts, we also want to enforce that every entry in the list is unique. For that we have two choices, we can either make a new list type that enforces this and store a `NoDuplicatesList PostId` instead of a plain `List PostId`. Or we could store a separate proof about the existing list, a `unique : List a → Set`, `no-duplicates : unique newest-first`.
+
+While the former seems harder to make a mistake with, it quickly becomes messy with every list operation that needs to be reimplemented for your new list type and proofs get a lot more involved as you can never have an invalid intermediate state while doing anything.
 
 ...
 
@@ -190,6 +328,7 @@ data Step : State → Command → State → Response → Set
 * totality - both pro and con
 * function: implies more concrete data structures, though not required
 * type: can handwave away requirements
+	    can (but doesn't have to) model divergent behaviour
 
 
 ...
