@@ -30,3 +30,93 @@ img {
 	max-width: min(80%, 40rem);
 	max-height: 50rem;
 }
+
+details:not([open]) .open {
+	display: none;
+}
+
+details[open] .closed {
+	display: none;
+}
+
+details:has(> summary > .closed) > summary {
+	list-style: none;
+}
+
+details:has(> summary > .closed) > summary::-webkit-details-marker {
+	display: none;
+}
+
+.code-step {
+	position: relative;
+	margin: 1rem 0;
+}
+
+.code-step-additions,
+.code-step-full {
+	padding: 2.2rem 1rem 1rem;
+	background-color: #f5f5f5;
+	overflow-x: auto;
+	cursor: pointer;
+}
+
+.code-step .sourceCode {
+	margin: 0;
+	overflow: visible;
+}
+
+.code-step .sourceCode pre {
+	margin: 0;
+	padding: 0;
+	background-color: transparent;
+	overflow: visible;
+}
+
+.code-step-toggle {
+	position: absolute;
+	top: 0.45rem;
+	right: 0.45rem;
+	z-index: 1;
+	padding: 0.1rem 0.45rem;
+	border: 1px solid #ccc;
+	background-color: #fafafa;
+	font: inherit;
+	font-size: 0.8rem;
+	cursor: pointer;
+}
+
+.code-step-toggle:hover {
+	background-color: #eee;
+}
+
+.code-step:not(.open) .code-step-full,
+.code-step.open .code-step-additions {
+	display: none;
+}
+
+.code-step-gap {
+	margin: 0.25rem 0;
+	color: #888;
+	line-height: 1;
+	text-align: center;
+	user-select: none;
+}
+
+.code-step-empty {
+	color: #666;
+}
+
+/* Agda highlighting, loosely following agda-mode's light faces */
+code.sourceCode.agda span.kw { color: #cd6600; font-weight: normal; }
+code.sourceCode.agda span.dt { color: #0000cd; }
+code.sourceCode.agda span.fu { color: #0000cd; }
+code.sourceCode.agda span.im { color: #800080; font-weight: normal; }
+code.sourceCode.agda span.cn { color: #008b00; }
+code.sourceCode.agda span.at { color: #c2185b; }
+code.sourceCode.agda span.va { color: #19177c; }
+code.sourceCode.agda span.op { color: #404040; }
+code.sourceCode.agda span.co { color: #708090; font-style: italic; }
+code.sourceCode.agda span.st { color: #b22222; }
+code.sourceCode.agda span.dv { color: #800080; }
+code.sourceCode.agda span.al { color: #c62828; font-weight: bold; }
+code.sourceCode.agda span.pp { color: #bc7a00; }
