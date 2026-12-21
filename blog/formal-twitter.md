@@ -1,15 +1,11 @@
-# My Adventures In Formal Specification - Writing the spec
+# My Adventures In Formal Specification - Writing the Spec
 
-Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th December 2026 [REMEBMER TO UPDATE ME] -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
+Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th December 2026 -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
 
-*Who is this for? Assumed background?*
-
-Should I just use record syntax?
-
-AI Disclosure: All my logic has been reviewed by an AI because I am an idiot.
+AI Disclosure: All my logic has been reviewed by an AI because I am an idiot. The text is entirely written by me.
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
-One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small twitter-like [sic].
+One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small Twitter-clone.
 
 ## What even is this?
 
@@ -102,7 +98,7 @@ We could also represent it as a type generic over input and output values, with 
 data Step : State → Command → State → Response → Set
 ```
 
-This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse. We can handwave away how requirements are to be met in practice and it brings us the possibility to model divergent behaviour: when there are multiple valid outcomes of an event. (Think of threads, it's valid for any thread to continue next)
+This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse. We can handwave away how requirements are to be met in practice and it brings us the possibility to model non-deterministic behaviour: when there are multiple valid outcomes of an event. (Think of threads, it's valid for any thread to continue next)
 
 How do we then describe anything happening?
 
@@ -358,7 +354,7 @@ record State : Set where
       account-at username ≡ just account
 ```
 
-Except we have now fallen down the second easy mistake to make! ∀-scoping. While a naïve reading might think this says forall session ids, if there's an active session there, that account must exist, what it actually says is forall sessionids, usernames and accounts, the session id must point at an active session for that username and that user might exist. That means that one session id must point to *all* accounts and that all accounts must exist.
+Except we have now fallen down the second easy mistake to make! ∀-scoping. While a naïve reading might think this says forall session ids, if there's an active session there, that account must exist, what it actually says is forall session ids, usernames and accounts, if the session id points at an active session for that username then that username must point at all accounts. We can't have usernames pointing at different accounts.
 
 This is not what we want, so how do we fix it? The problem is that a variable that we just need in the conclusion is universally scoped, so we need to narrow it to just the line it's in. That is a use case for ∃, there exists.
 
@@ -676,7 +672,7 @@ data Step : State → Command → State → Response → Set where
     Step before (login username password) after (logged-in sid)
 ```
 
-Nothing new here, just more of the same.
+`successful-get-post` gets away with not having all the equality guards by reusing the same variable for its before and after state. Other than that it's just more of the same.
 
 At this point we have four actions. Let's try to prove that our model is total, meaning that we have a defined outcome for any input:
 
@@ -1000,13 +996,11 @@ record State : Set where
       ∀ (sid : SessionId) (username : String) →
       session-at sid ≡ active username →
       ∃[ acc ] account-at username ≡ just acc
-
     only-valid-post-authors :
       ∀ (pid : PostId) (p : Post) (author : String) →
       post-at pid   ≡ just p →
       Post.author p ≡ author →
       ∃[ acc ] account-at author ≡ just acc
-
     only-valid-posts :
       ∀ (pid : PostId) →
       pid ∈ newest-first →
@@ -1045,7 +1039,1081 @@ module FormalTwitter
 That allows us to finish the happy paths, though unfortunately the proofs end up being too big to be worth explaining here.
 
 ```agda
-REDO THIS WITH THE OLD CreateNew TYPE
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.Sigma                    using (Σ; _,_)
+open import Data.Empty                            using (⊥; ⊥-elim)
+open import Data.Product                          using (∃-syntax)
+open import Data.String                           using (String)
+                                                  renaming (_≟_ to _≟ₛ_)
+open import Data.Sum                              using (inj₁; inj₂)
+                                                  renaming (_⊎_ to _∨_)
+open import Level                                 using (_⊔_)
+open import Relation.Binary.Definitions           using (DecidableEquality)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; refl; sym;
+                                                         trans; cong; subst)
+open import Relation.Nullary.Decidable.Core       using (Dec; yes; no)
+open import Relation.Nullary.Negation.Core        using (¬_)
+
+open import Helper using (_∈_; _∉_; _∧_; CreateNew)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  (new-sid : CreateNew SessionId)
+  (new-pid : CreateNew PostId)
+  (_≟ₚ_ : DecidableEquality PostId)
+  (_≟ₛᵢ_ : DecidableEquality SessionId)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+record State : Set₁ where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first : List PostId
+
+    used-pids : List PostId
+    used-sids : List SessionId
+    only-valid-sessions :
+      ∀ (sid : SessionId) (username : String) →
+      session-at sid ≡ active username →
+      ∃[ acc ] account-at username ≡ just acc
+    only-valid-post-authors :
+      ∀ (pid : PostId) (p : Post) (author : String) →
+      post-at pid ≡ just p →
+      Post.author p ≡ author →
+      ∃[ acc ] account-at author ≡ just acc
+    only-valid-posts :
+      ∀ (pid : PostId) →
+      pid ∈ newest-first →
+      ∃[ p ] post-at pid ≡ just p
+    only-used-pids :
+      ∀ (pid : PostId) →
+      (pid ∉ used-pids → post-at pid ≡ nothing)
+      ∧ (pid ∈ used-pids → post-at pid ≢ nothing)
+
+data Command : Set where
+  send-tweet : SessionId → String → Command
+  get-tweet  : PostId    → Command
+  signup     : String → String → Command
+  login      : String → String → Command
+
+data Response : Set where
+  ok        :             Response
+  tweet     : Post      → Response
+  logged-in : SessionId → Response
+
+data Step : State → Command → State → Response → Set₁ where
+  successful-post :
+    ∀ (before after : State) →
+    ∀ (pid : PostId) →
+    ∀ (sid : SessionId) →
+    ∀ (author : String) →
+    ∀ (text : String) →
+    State.session-at before sid ≡ active author →
+    State.post-at before pid    ≡ nothing →
+    State.post-at after pid     ≡ just (post author text) →
+    (∀ pid' →
+      pid ≢ pid' →
+      State.post-at before pid'  ≡ State.post-at after pid'
+      ∧ State.account-at before ≡ State.account-at after
+      ∧ State.session-at before ≡ State.session-at after) →
+    Step before (send-tweet sid text) after ok
+
+  successful-get-post :
+    ∀ {before p pid} →
+    State.post-at before pid ≡ just p →
+    Step before (get-tweet pid) before (tweet p)
+
+  successful-create-account :
+    ∀ {before after username password} →
+    State.account-at before username ≡ nothing →
+    State.account-at after username  ≡ just (account password) →
+    (∀ username' →
+      username ≢ username' →
+      State.account-at before username' ≡ State.account-at after username'
+      ∧ State.post-at before           ≡ State.post-at after
+      ∧ State.session-at before        ≡ State.session-at after) →
+    Step before (signup username password) after ok
+
+  successful-login :
+    ∀ {before after username password sid} →
+    State.account-at before username ≡ just (account password) →
+    State.session-at before sid      ≡ unused →
+    State.session-at after sid       ≡ active username →
+    (∀ sid' →
+      sid ≢ sid' →
+      State.session-at before sid' ≡ State.session-at after sid'
+      ∧ State.account-at before    ≡ State.account-at after
+      ∧ State.post-at before       ≡ State.post-at after) →
+    Step before (login username password) after (logged-in sid)
+
+∈-cons : ∀ {x y : a} {xs : List a} → x ∈ y ∷ xs → x ∈ xs ∨ x ≡ y
+∈-cons here        = inj₂ refl
+∈-cons (there mem) = inj₁ mem
+
+cons-∈ : ∀ {x y : a} {xs : List a} → x ≡ y → x ∈ y ∷ xs
+cons-∈ refl = here
+
+add-post : PostId → Post → (PostId → Maybe Post) → PostId → Maybe Post
+add-post pid p post-at p' with p' ≟ₚ pid
+... | (yes _) = just p
+... | (no _)  = post-at p'
+
+add-post-same :
+  ∀ {pid p} {post-at : PostId → Maybe Post} →
+  add-post pid p post-at pid ≡ just p
+add-post-same {pid} with pid ≟ₚ pid
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+add-post-diff :
+  ∀ {pid p} {post-at : PostId → Maybe Post} {q} →
+  q ≢ pid → add-post pid p post-at q ≡ post-at q
+add-post-diff {pid} {q = q} neq with q ≟ₚ pid
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+just-inj : ∀ {A : Set} {x y : A} → just x ≡ just y → x ≡ y
+just-inj refl = refl
+
+nothing≢just : ∀ {A : Set} {x : A} → nothing ≢ just x
+nothing≢just ()
+
+just≢nothing : ∀ {A : Set} {x : A} → just x ≢ nothing
+just≢nothing ()
+
+only-valid-post-authors-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {account-at : String → Maybe Account} {username : String} →
+  Post.author pnew ≡ username →
+  (∃[ acc ] account-at username ≡ just acc) →
+  (∀ (pid' : PostId) (p : Post) (author : String) →
+    post-at pid' ≡ just p →
+    Post.author p ≡ author →
+    ∃[ acc ] account-at author ≡ just acc) →
+  ∀ (pid' : PostId) (p : Post) (author : String) →
+  add-post pid pnew post-at pid' ≡ just p →
+  Post.author p ≡ author →
+  ∃[ acc ] account-at author ≡ just acc
+only-valid-post-authors-step {pid} {pnew} {post-at} {account-at}
+  eq-pnew acc-proof old pid' p author eq-post eq-author
+  with pid' ≟ₚ pid
+... | yes _ =
+  let pnew≡p = just-inj eq-post
+      username≡author = trans (sym eq-pnew)
+                          (trans (cong Post.author pnew≡p) eq-author)
+  in subst (λ a → ∃[ acc ] account-at a ≡ just acc)
+           username≡author acc-proof
+... | no _ =
+  old pid' p author eq-post eq-author
+
+only-valid-posts-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {newest-first : List PostId} →
+  post-at pid ≡ nothing →
+  (∀ (p : PostId) → p ∈ newest-first → ∃[ q ] post-at p ≡ just q) →
+  ∀ (pid' : PostId) → pid' ∈ (pid ∷ newest-first) →
+  ∃[ q ] add-post pid pnew post-at pid' ≡ just q
+only-valid-posts-step {pid} {pnew} {post-at} {newest-first}
+  pid-nothing old-posts pid' here =
+    pnew , add-post-same {pid} {pnew} {post-at}
+only-valid-posts-step {pid} {pnew} {post-at} {newest-first}
+  pid-nothing old-posts pid' (there mem) =
+    let (q , eq-post) = old-posts pid' mem
+        pid'≢pid : pid' ≢ pid
+        pid'≢pid eq =
+          nothing≢just
+            (trans (sym (trans (cong post-at eq) pid-nothing)) eq-post)
+    in q , trans (add-post-diff {pid} {pnew} {post-at} {pid'} pid'≢pid) eq-post
+
+only-used-pids-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {used-pids : List PostId} →
+  pid ∉ used-pids →
+  (∀ (p : PostId) →
+    (p ∉ used-pids → post-at p ≡ nothing)
+    ∧ (p ∈ used-pids → post-at p ≢ nothing)) →
+  ∀ (p : PostId) →
+  (p ∉ (pid ∷ used-pids) → add-post pid pnew post-at p ≡ nothing)
+  ∧ (p ∈ (pid ∷ used-pids) → add-post pid pnew post-at p ≢ nothing)
+only-used-pids-step {pid} {pnew} {post-at} {used-pids} not-in-old old p =
+  (λ not-used' →
+     let not-used : p ∉ used-pids
+         not-used mem = not-used' (there mem)
+         p≢pid : p ≢ pid
+         p≢pid eq = not-used' (cons-∈ eq)
+         (no-post , _) = old p
+     in trans (add-post-diff {pid} {pnew} {post-at} {p} p≢pid)
+              (no-post not-used))
+  ,
+  (λ mem eq → second (∈-cons mem) eq)
+  where
+    second :
+      ∀ {q : PostId} →
+      q ∈ used-pids ∨ q ≡ pid →
+      add-post pid pnew post-at q ≡ nothing →
+      ⊥
+    second {q} (inj₁ u) eq =
+      let (no-post , has-post) = old q
+          q≢pid : q ≢ pid
+          q≢pid eqp = not-in-old (subst (λ r → r ∈ used-pids) eqp u)
+      in has-post u
+           (trans (sym (add-post-diff {pid} {pnew} {post-at} {q} q≢pid))
+                  eq)
+    second {q} (inj₂ eqp) eq =
+      just≢nothing
+        (trans (sym (add-post-same {pid} {pnew} {post-at}))
+               (subst (λ r → add-post pid pnew post-at r ≡ nothing)
+                      eqp eq))
+
+add-account : String → Account → (String → Maybe Account) → String → Maybe Account
+add-account username acc account-at u with u ≟ₛ username
+... | yes _ = just acc
+... | no _  = account-at u
+
+add-account-same :
+  ∀ {username acc} {account-at : String → Maybe Account} →
+  add-account username acc account-at username ≡ just acc
+add-account-same {username} with username ≟ₛ username
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+add-account-diff :
+  ∀ {username acc} {account-at : String → Maybe Account} {u} →
+  u ≢ username → add-account username acc account-at u ≡ account-at u
+add-account-diff {username} {u = u} neq with u ≟ₛ username
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+set-session : SessionId → SessionStatus → (SessionId → SessionStatus) → SessionId → SessionStatus
+set-session sid status session-at s with s ≟ₛᵢ sid
+... | yes _ = status
+... | no _  = session-at s
+
+set-session-same :
+  ∀ {sid status} {session-at : SessionId → SessionStatus} →
+  set-session sid status session-at sid ≡ status
+set-session-same {sid} with sid ≟ₛᵢ sid
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+set-session-diff :
+  ∀ {sid status} {session-at : SessionId → SessionStatus} {s} →
+  s ≢ sid → set-session sid status session-at s ≡ session-at s
+set-session-diff {sid} {s = s} neq with s ≟ₛᵢ sid
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+active-inj : ∀ {u v : String} → active u ≡ active v → u ≡ v
+active-inj refl = refl
+
+unused-if-not-active :
+  ∀ {before : State} {sid : SessionId} →
+  ¬ (State.session-at before sid ≢ unused) →
+  State.session-at before sid ≡ unused
+unused-if-not-active {before} {sid} not-not-unused with State.session-at before sid
+... | unused = refl
+... | active _ = ⊥-elim (not-not-unused (λ ()))
+... | revoked = ⊥-elim (not-not-unused (λ ()))
+
+add-account-valid-sessions :
+  ∀ {username password : String}
+    {account-at : String → Maybe Account}
+    {session-at : SessionId → SessionStatus} →
+  (∀ (sid : SessionId) (u : String) →
+    session-at sid ≡ active u →
+    ∃[ acc ] account-at u ≡ just acc) →
+  ∀ (sid : SessionId) (u : String) →
+  session-at sid ≡ active u →
+  ∃[ acc ] add-account username (account password) account-at u ≡ just acc
+add-account-valid-sessions {username} {password} old sid u eq
+  with u ≟ₛ username
+... | yes u≡username =
+  account password , refl
+... | no u≢username = old sid u eq
+
+add-account-valid-authors :
+  ∀ {username password : String}
+    {account-at : String → Maybe Account}
+    {post-at : PostId → Maybe Post} →
+  (∀ (pid : PostId) (p : Post) (author : String) →
+    post-at pid ≡ just p →
+    Post.author p ≡ author →
+    ∃[ acc ] account-at author ≡ just acc) →
+  ∀ (pid : PostId) (p : Post) (author : String) →
+  post-at pid ≡ just p →
+  Post.author p ≡ author →
+  ∃[ acc ] add-account username (account password) account-at author
+           ≡ just acc
+add-account-valid-authors {username} {password} old
+  pid p author eq-post eq-author
+  with author ≟ₛ username
+... | yes author≡username =
+  account password , refl
+... | no author≢username = old pid p author eq-post eq-author
+
+set-session-valid-sessions :
+  ∀ {sid : SessionId} {username : String}
+    {account-at : String → Maybe Account}
+    {session-at : SessionId → SessionStatus} →
+  (∃[ acc ] account-at username ≡ just acc) →
+  (∀ (sid' : SessionId) (u : String) →
+    session-at sid' ≡ active u →
+    ∃[ acc ] account-at u ≡ just acc) →
+  ∀ (sid' : SessionId) (u : String) →
+  set-session sid (active username) session-at sid' ≡ active u →
+  ∃[ acc ] account-at u ≡ just acc
+set-session-valid-sessions {sid} {username} {account-at}
+  account-exists old sid' u eq-session
+  with sid' ≟ₛᵢ sid
+... | yes sid'≡sid =
+  let username≡u : username ≡ u
+      username≡u = active-inj eq-session
+      (acc , acc-eq) = account-exists
+  in acc ,
+     subst (λ x → account-at x ≡ just acc)
+           username≡u
+           acc-eq
+... | no sid'≢sid = old sid' u eq-session
+
+-- ## hide end
+login-happy-path :
+  (username password password' : String) → (before : State) →
+  State.account-at before username ≡ just (account password') →
+  password ≡ password' →
+  ∃[ after ] ∃[ response ] Step before (login username password) after response
+-- ## hide start
+login-happy-path username password password'
+                 before@(state post-at account-at session-at newest-first
+                               used-pids used-sids
+                               only-valid-sessions only-valid-post-authors
+                               only-valid-posts only-used-pids)
+                 username-is eq =
+  let
+    P s = s ∈ used-sids ∨ session-at s ≢ unused
+    (_ , sid) , (not-used , _ , _) = new-sid P
+    used-sids' = sid ∷ used-sids
+    session-at' = set-session sid (active username) session-at
+    session-at-unused =
+      unused-if-not-active {before}
+        (λ not-unused → not-used (inj₂ not-unused))
+    account-proof =
+      trans username-is (cong (λ p → just (account p)) (sym eq))
+    account-exists = account password , account-proof
+    only-valid-sessions' =
+      set-session-valid-sessions account-exists only-valid-sessions
+    after = state post-at account-at session-at' newest-first
+                  used-pids used-sids'
+                  only-valid-sessions'
+                  only-valid-post-authors
+                  only-valid-posts
+                  only-used-pids
+    others-preserved = λ sid' sid≢sid' →
+      let sid'≢sid : sid' ≢ sid
+          sid'≢sid eq = sid≢sid' (sym eq)
+      in sym (set-session-diff sid'≢sid)
+         , (refl , refl)
+  in after , logged-in sid ,
+     successful-login account-proof session-at-unused
+       set-session-same others-preserved
+-- ## hide end
+
+send-tweet-happy-path :
+  (before : State) → (sid : SessionId) → (author text : String) →
+  State.session-at before sid ≡ active author →
+  ∃[ after ] ∃[ response ] Step before (send-tweet sid text) after response
+-- ## hide start
+send-tweet-happy-path
+  before@(state post-at account-at session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions only-valid-post-authors
+                  only-valid-posts only-used-pids)
+  sid author text sid-is =
+  let post = post author text
+      (_ , pid) , (not-in-old , _ , _) = new-pid (λ p → p ∈ used-pids)
+      used-pids' = pid ∷ used-pids
+      post-at' = add-post pid post post-at
+      acc-proof = only-valid-sessions sid author sid-is
+      pid-nothing = let (no-post , _) = only-used-pids pid
+                    in no-post not-in-old
+      only-valid-post-authors' =
+        only-valid-post-authors-step
+          refl acc-proof only-valid-post-authors
+      only-valid-posts' =
+        only-valid-posts-step
+          pid-nothing only-valid-posts
+      only-used-pids' =
+        only-used-pids-step
+          not-in-old only-used-pids
+      after = state post-at' account-at session-at (pid ∷ newest-first)
+                    used-pids' used-sids
+                    only-valid-sessions
+                    only-valid-post-authors'
+                    only-valid-posts'
+                    only-used-pids'
+      before-pid-nothing = pid-nothing
+      after-pid-just = add-post-same {pid} {post} {post-at}
+      others-preserved = λ pid' pid≢pid' →
+        let pid'≢pid eq = pid≢pid' (sym eq)
+        in sym (add-post-diff pid'≢pid)
+             , (refl , refl)
+  in after , ok , successful-post before after pid sid author text sid-is
+       before-pid-nothing after-pid-just others-preserved
+-- ## hide end
+
+get-tweet-happy-path :
+  (before : State) → (pid : PostId) → (p : Post) →
+  State.post-at before pid ≡ just p →
+  ∃[ after ] ∃[ response ] Step before (get-tweet pid) after response
+-- ## hide start
+get-tweet-happy-path before pid p pid-is =
+  before , tweet p , successful-get-post pid-is
+-- ## hide end
+
+signup-happy-path :
+  (before : State) → (username password : String) →
+  State.account-at before username ≡ nothing →
+  ∃[ after ] ∃[ response ] Step before (signup username password) after response
+-- ## hide start
+signup-happy-path
+  before@(state post-at account-at session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions only-valid-post-authors
+                  only-valid-posts only-used-pids)
+  username password username-is =
+  let
+    account-at' = add-account username (account password) account-at
+    only-valid-sessions' =
+      add-account-valid-sessions only-valid-sessions
+    only-valid-post-authors' =
+      add-account-valid-authors only-valid-post-authors
+    after = state post-at account-at' session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions'
+                  only-valid-post-authors'
+                  only-valid-posts
+                  only-used-pids
+    others-preserved = λ username' username≢username' →
+      let username'≢username : username' ≢ username
+          username'≢username eq = username≢username' (sym eq)
+      in sym (add-account-diff username'≢username)
+         , (refl , refl)
+  in after , ok ,
+     successful-create-account username-is (add-account-same {username})
+       others-preserved
+-- ## hide end
+
+step-is-total :
+  ∀ (before : State) →
+  ∀ (cmd : Command) →
+  ∃[ after ] ∃[ response ] Step before cmd after response
+step-is-total before (send-tweet sid text)
+  with State.session-at before sid in sid-is
+... | unused = {!!}
+... | revoked = {!!}
+... | active username =
+  send-tweet-happy-path before sid username text sid-is
+step-is-total before (get-tweet pid) with State.post-at before pid in pid-is
+... | nothing = {!!}
+... | just p = get-tweet-happy-path before pid p pid-is
+step-is-total before (signup username password)
+  with State.account-at before username in username-is
+... | just x  = {!!}
+... | nothing = signup-happy-path before username password username-is
+step-is-total before (login username password)
+  with State.account-at before username in username-is
+... | nothing = {!!}
+... | just (account password')
+  with password ≟ₛ password'
+... | no neq = {!!}
+... | yes password-is = login-happy-path username password password'
+                                         before username-is password-is
 ```
 
-Which leads us back to the other issue: our spec not being total. Writing the totality proof
+Which leads us back to the other issue: our spec not being total. The eagle eyed reader picked up on this when I not so subtly named all our rules `successful-*`. Adding the failure cases isn't hard and doesn't introduce any new gotchas, the my point is just to keep the totality proof up to date with your spec and to introduce it early. If you're not writing it as a function it's very easy to fall into the trap of missing some case and if you're not writing your proofs manually, it's easy to just blame the computer for being too dumb to figure out the proofs when it's an impossible task.
+
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.Sigma                    using (Σ; _,_)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+open import Helpers                               using (_∧_; _∈_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first : List PostId
+
+    used-pids : List PostId
+    used-sids : List SessionId
+    only-valid-sessions :
+      ∀ (sid : SessionId) (username : String) →
+      session-at sid ≡ active username →
+      ∃[ acc ] account-at username ≡ just acc
+
+    only-valid-post-authors :
+      ∀ (pid : PostId) (p : Post) (author : String) →
+      post-at pid ≡ just p →
+      Post.author p ≡ author →
+      ∃[ acc ] account-at author ≡ just acc
+
+    only-valid-posts :
+      ∀ (pid : PostId) →
+      pid ∈ newest-first →
+      ∃[ p ] post-at pid ≡ just p
+
+    only-used-pids :
+      ∀ (pid : PostId) →
+      (pid ∉ used-pids → post-at pid ≡ nothing)
+      ∧ (pid ∈ used-pids → post-at pid ≢ nothing)
+
+data Command : Set where
+  send-tweet : SessionId → String → Command
+  get-tweet  : PostId    → Command
+  signup     : String → String → Command
+  login      : String → String → Command
+
+-- ## hide end
+data Response : Set where
+  ok             :             Response
+  tweet          : Post      → Response
+  logged-in      : SessionId → Response
+  auth-error     :             Response
+  not-found      :             Response
+  account-exists :             Response
+
+extract-sid : Command → Maybe SessionId
+extract-sid (send-tweet sid _) = just sid
+extract-sid _                  = nothing
+
+data Step : State → Command → State → Response → Set where
+-- ## hide start
+  successful-post :
+    ∀ (before after : State) → (pid : PostId)
+      (sid : SessionId) → (author : String) → (text : String) →
+    State.session-at before sid ≡ active author →
+    State.post-at before pid    ≡ nothing →
+    State.post-at after pid     ≡ just (post author text) →
+    (∀ pid' →
+      pid ≢ pid' →
+      State.post-at before pid' ≡ State.post-at after pid'
+      ∧ State.account-at before ≡ State.account-at after
+      ∧ State.session-at before ≡ State.session-at after) →
+    Step before (send-tweet sid text) after ok
+
+-- ## hide end
+  auth-error :
+    ∀ {before sid cmd} →
+    extract-sid cmd ≡ just sid →
+    (∀ author → State.session-at before sid ≢ active author) →
+    Step before cmd before auth-error
+-- ## hide start
+
+  successful-get-post :
+    ∀ {before p pid} →
+    State.post-at before pid ≡ just p →
+    Step before (get-tweet pid) before (tweet p)
+-- ## hide end
+
+  post-does-not-exist :
+    ∀ {before pid} →
+    State.post-at before pid ≡ nothing →
+    Step before (get-tweet pid) before not-found
+-- ## hide start
+
+  successful-create-account :
+    ∀ {before after username password} →
+    State.account-at before username ≡ nothing →
+    State.account-at after username  ≡ just (account password) →
+    (∀ username' →
+      username ≢ username' →
+      State.account-at before username' ≡ State.account-at after username') →
+    State.post-at before    ≡ State.post-at after →
+    State.session-at before ≡ State.session-at after →
+    Step before (signup username password) after ok
+-- ## hide end
+
+  failed-create-account :
+    ∀ {before username password} →
+    State.account-at before username ≢ nothing →
+    Step before (signup username password) before account-exists
+-- ## hide start
+
+  successful-login :
+    ∀ {before after username password sid} →
+    State.account-at before username ≡ just (account password) →
+    State.session-at before sid      ≡ unused →
+    State.session-at after sid       ≡ active username →
+    (∀ sid' →
+      sid ≢ sid' →
+      State.session-at before sid' ≡ State.session-at after sid') →
+    State.account-at before ≡ State.account-at after →
+    State.post-at before    ≡ State.post-at after →
+    Step before (login username password) after (logged-in sid)
+-- ## hide end
+
+  failed-login-missing-account :
+    ∀ {before username password} →
+    State.account-at before username ≡ nothing →
+    Step before (login username password) before auth-error
+
+  failed-login-wrong-password :
+    ∀ {before username password password'} →
+    State.account-at before username ≡ just (account password') →
+    password ≢ password' →
+    Step before (login username password) before auth-error
+
+-- ## hide start
+
+add-post : PostId → Post → (PostId → Maybe Post) → PostId → Maybe Post
+add-post pid p post-at p' with p' ≟ₚ pid
+... | (yes _) = just p
+... | (no _)  = post-at p'
+
+add-post-same :
+  ∀ {pid p} {post-at : PostId → Maybe Post} →
+  add-post pid p post-at pid ≡ just p
+add-post-same {pid} with pid ≟ₚ pid
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+add-post-diff :
+  ∀ {pid p} {post-at : PostId → Maybe Post} {q} →
+  q ≢ pid → add-post pid p post-at q ≡ post-at q
+add-post-diff {pid} {q = q} neq with q ≟ₚ pid
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+just-inj : ∀ {A : Set} {x y : A} → just x ≡ just y → x ≡ y
+just-inj refl = refl
+
+nothing≢just : ∀ {A : Set} {x : A} → nothing ≢ just x
+nothing≢just ()
+
+just≢nothing : ∀ {A : Set} {x : A} → just x ≢ nothing
+just≢nothing ()
+
+only-valid-post-authors-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {account-at : String → Maybe Account} {username : String} →
+  Post.author pnew ≡ username →
+  (∃[ acc ] account-at username ≡ just acc) →
+  (∀ (pid' : PostId) (p : Post) (author : String) →
+    post-at pid' ≡ just p →
+    Post.author p ≡ author →
+    ∃[ acc ] account-at author ≡ just acc) →
+  ∀ (pid' : PostId) (p : Post) (author : String) →
+  add-post pid pnew post-at pid' ≡ just p →
+  Post.author p ≡ author →
+  ∃[ acc ] account-at author ≡ just acc
+only-valid-post-authors-step {pid} {pnew} {post-at} {account-at}
+  eq-pnew acc-proof old pid' p author eq-post eq-author
+  with pid' ≟ₚ pid
+... | yes _ =
+  let pnew≡p = just-inj eq-post
+      username≡author = trans (sym eq-pnew)
+                          (trans (cong Post.author pnew≡p) eq-author)
+  in subst (λ a → ∃[ acc ] account-at a ≡ just acc)
+           username≡author acc-proof
+... | no _ =
+  old pid' p author eq-post eq-author
+
+only-valid-posts-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {newest-first : List PostId} →
+  post-at pid ≡ nothing →
+  (∀ (p : PostId) → p ∈ newest-first → ∃[ q ] post-at p ≡ just q) →
+  ∀ (pid' : PostId) → pid' ∈ (pid ∷ newest-first) →
+  ∃[ q ] add-post pid pnew post-at pid' ≡ just q
+only-valid-posts-step {pid} {pnew} {post-at} {newest-first}
+  pid-nothing old-posts pid' here =
+    pnew , add-post-same {pid} {pnew} {post-at}
+only-valid-posts-step {pid} {pnew} {post-at} {newest-first}
+  pid-nothing old-posts pid' (there mem) =
+    let (q , eq-post) = old-posts pid' mem
+        pid'≢pid : pid' ≢ pid
+        pid'≢pid eq =
+          nothing≢just
+            (trans (sym (trans (cong post-at eq) pid-nothing)) eq-post)
+    in q , trans (add-post-diff {pid} {pnew} {post-at} {pid'} pid'≢pid) eq-post
+
+only-used-pids-step :
+  ∀ {pid : PostId} {pnew : Post} {post-at : PostId → Maybe Post}
+    {used-pids : List PostId} →
+  pid ∉ used-pids →
+  (∀ (p : PostId) →
+    (p ∉ used-pids → post-at p ≡ nothing)
+    ∧ (p ∈ used-pids → post-at p ≢ nothing)) →
+  ∀ (p : PostId) →
+  (p ∉ (pid ∷ used-pids) → add-post pid pnew post-at p ≡ nothing)
+  ∧ (p ∈ (pid ∷ used-pids) → add-post pid pnew post-at p ≢ nothing)
+only-used-pids-step {pid} {pnew} {post-at} {used-pids} not-in-old old p =
+  (λ not-used' →
+     let not-used : p ∉ used-pids
+         not-used mem = not-used' (there mem)
+         p≢pid : p ≢ pid
+         p≢pid eq = not-used' (cons-∈ eq)
+         (no-post , _) = old p
+     in trans (add-post-diff {pid} {pnew} {post-at} {p} p≢pid)
+              (no-post not-used))
+  ,
+  (λ mem eq → second (∈-cons mem) eq)
+  where
+    second :
+      ∀ {q : PostId} →
+      q ∈ used-pids ∨ q ≡ pid →
+      add-post pid pnew post-at q ≡ nothing →
+      ⊥
+    second {q} (inj₁ u) eq =
+      let (no-post , has-post) = old q
+          q≢pid : q ≢ pid
+          q≢pid eqp = not-in-old (subst (λ r → r ∈ used-pids) eqp u)
+      in has-post u
+           (trans (sym (add-post-diff {pid} {pnew} {post-at} {q} q≢pid))
+                  eq)
+    second {q} (inj₂ eqp) eq =
+      just≢nothing
+        (trans (sym (add-post-same {pid} {pnew} {post-at}))
+               (subst (λ r → add-post pid pnew post-at r ≡ nothing)
+                      eqp eq))
+
+add-account : String → Account → (String → Maybe Account) → String → Maybe Account
+add-account username acc account-at u with u ≟ₛ username
+... | yes _ = just acc
+... | no _  = account-at u
+
+add-account-same :
+  ∀ {username acc} {account-at : String → Maybe Account} →
+  add-account username acc account-at username ≡ just acc
+add-account-same {username} with username ≟ₛ username
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+add-account-diff :
+  ∀ {username acc} {account-at : String → Maybe Account} {u} →
+  u ≢ username → add-account username acc account-at u ≡ account-at u
+add-account-diff {username} {u = u} neq with u ≟ₛ username
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+set-session : SessionId → SessionStatus → (SessionId → SessionStatus) → SessionId → SessionStatus
+set-session sid status session-at s with s ≟ₛᵢ sid
+... | yes _ = status
+... | no _  = session-at s
+
+set-session-same :
+  ∀ {sid status} {session-at : SessionId → SessionStatus} →
+  set-session sid status session-at sid ≡ status
+set-session-same {sid} with sid ≟ₛᵢ sid
+... | yes _ = refl
+... | no neq = ⊥-elim (neq refl)
+
+set-session-diff :
+  ∀ {sid status} {session-at : SessionId → SessionStatus} {s} →
+  s ≢ sid → set-session sid status session-at s ≡ session-at s
+set-session-diff {sid} {s = s} neq with s ≟ₛᵢ sid
+... | yes eq = ⊥-elim (neq eq)
+... | no _ = refl
+
+active-inj : ∀ {u v : String} → active u ≡ active v → u ≡ v
+active-inj refl = refl
+
+unused≢active : ∀ {u : String} → unused ≢ active u
+unused≢active ()
+
+revoked≢active : ∀ {u : String} → revoked ≢ active u
+revoked≢active ()
+
+unused-if-not-active :
+  ∀ {before : State} {sid : SessionId} →
+  ¬ (State.session-at before sid ≢ unused) →
+  State.session-at before sid ≡ unused
+unused-if-not-active {before} {sid} not-not-unused with State.session-at before sid
+... | unused = refl
+... | active _ = ⊥-elim (not-not-unused (λ ()))
+... | revoked = ⊥-elim (not-not-unused (λ ()))
+
+add-account-valid-sessions :
+  ∀ {username password : String}
+    {account-at : String → Maybe Account}
+    {session-at : SessionId → SessionStatus} →
+  (∀ (sid : SessionId) (u : String) →
+    session-at sid ≡ active u →
+    ∃[ acc ] account-at u ≡ just acc) →
+  ∀ (sid : SessionId) (u : String) →
+  session-at sid ≡ active u →
+  ∃[ acc ] add-account username (account password) account-at u ≡ just acc
+add-account-valid-sessions {username} {password} old sid u eq
+  with u ≟ₛ username
+... | yes u≡username =
+  account password , refl
+... | no u≢username = old sid u eq
+
+add-account-valid-authors :
+  ∀ {username password : String}
+    {account-at : String → Maybe Account}
+    {post-at : PostId → Maybe Post} →
+  (∀ (pid : PostId) (p : Post) (author : String) →
+    post-at pid ≡ just p →
+    Post.author p ≡ author →
+    ∃[ acc ] account-at author ≡ just acc) →
+  ∀ (pid : PostId) (p : Post) (author : String) →
+  post-at pid ≡ just p →
+  Post.author p ≡ author →
+  ∃[ acc ] add-account username (account password) account-at author
+           ≡ just acc
+add-account-valid-authors {username} {password} old
+  pid p author eq-post eq-author
+  with author ≟ₛ username
+... | yes author≡username =
+  account password , refl
+... | no author≢username = old pid p author eq-post eq-author
+
+set-session-valid-sessions :
+  ∀ {sid : SessionId} {username : String}
+    {account-at : String → Maybe Account}
+    {session-at : SessionId → SessionStatus} →
+  (∃[ acc ] account-at username ≡ just acc) →
+  (∀ (sid' : SessionId) (u : String) →
+    session-at sid' ≡ active u →
+    ∃[ acc ] account-at u ≡ just acc) →
+  ∀ (sid' : SessionId) (u : String) →
+  set-session sid (active username) session-at sid' ≡ active u →
+  ∃[ acc ] account-at u ≡ just acc
+set-session-valid-sessions {sid} {username} {account-at}
+  acc-exists old sid' u eq-session
+  with sid' ≟ₛᵢ sid
+... | yes sid'≡sid =
+  let username≡u : username ≡ u
+      username≡u = active-inj eq-session
+      (acc , acc-eq) = acc-exists
+  in acc ,
+     subst (λ x → account-at x ≡ just acc)
+           username≡u
+           acc-eq
+... | no sid'≢sid = old sid' u eq-session
+
+login-happy-path :
+  (username password password' : String) → (before : State) →
+  State.account-at before username ≡ just (account password') →
+  password ≡ password' →
+  ∃[ after ] ∃[ response ] Step before (login username password) after response
+login-happy-path username password password'
+                 before@(state post-at account-at session-at newest-first
+                               used-pids used-sids
+                               only-valid-sessions only-valid-post-authors
+                               only-valid-posts only-used-pids)
+                 username-is eq =
+  let
+    P s = s ∈ used-sids ∨ session-at s ≢ unused
+    (_ , sid) , (not-used , _ , _) = new-sid P
+    used-sids' = sid ∷ used-sids
+    session-at' = set-session sid (active username) session-at
+    session-at-unused =
+      unused-if-not-active {before}
+        (λ not-unused → not-used (inj₂ not-unused))
+    account-proof =
+      trans username-is (cong (λ p → just (account p)) (sym eq))
+    acc-exists = account password , account-proof
+    only-valid-sessions' =
+      set-session-valid-sessions acc-exists only-valid-sessions
+    after = state post-at account-at session-at' newest-first
+                  used-pids used-sids'
+                  only-valid-sessions'
+                  only-valid-post-authors
+                  only-valid-posts
+                  only-used-pids
+    others-preserved = λ sid' sid≢sid' →
+      let sid'≢sid : sid' ≢ sid
+          sid'≢sid eq = sid≢sid' (sym eq)
+      in sym (set-session-diff sid'≢sid)
+  in after , logged-in sid ,
+     successful-login account-proof session-at-unused
+       set-session-same others-preserved refl refl
+
+send-tweet-happy-path :
+  (before : State) → (sid : SessionId) → (author text : String) →
+  State.session-at before sid ≡ active author →
+  ∃[ after ] ∃[ response ] Step before (send-tweet sid text) after response
+send-tweet-happy-path
+  before@(state post-at account-at session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions only-valid-post-authors
+                  only-valid-posts only-used-pids)
+  sid author text sid-is =
+  let post = post author text
+      (_ , pid) , (not-in-old , _ , _) = new-pid (λ p → p ∈ used-pids)
+      used-pids' = pid ∷ used-pids
+      post-at' = add-post pid post post-at
+      acc-proof = only-valid-sessions sid author sid-is
+      pid-nothing = let (no-post , _) = only-used-pids pid
+                    in no-post not-in-old
+      only-valid-post-authors' =
+        only-valid-post-authors-step
+          refl acc-proof only-valid-post-authors
+      only-valid-posts' =
+        only-valid-posts-step
+          pid-nothing only-valid-posts
+      only-used-pids' =
+        only-used-pids-step
+          not-in-old only-used-pids
+      after = state post-at' account-at session-at (pid ∷ newest-first)
+                    used-pids' used-sids
+                    only-valid-sessions
+                    only-valid-post-authors'
+                    only-valid-posts'
+                    only-used-pids'
+      before-pid-nothing = pid-nothing
+      after-pid-just = add-post-same {pid} {post} {post-at}
+      others-preserved = λ pid' pid≢pid' →
+        let pid'≢pid eq = pid≢pid' (sym eq)
+        in sym (add-post-diff pid'≢pid)
+             , (refl , refl)
+  in after , ok , successful-post before after pid sid author text sid-is
+       before-pid-nothing after-pid-just others-preserved
+
+get-tweet-happy-path :
+  (before : State) → (pid : PostId) → (p : Post) →
+  State.post-at before pid ≡ just p →
+  ∃[ after ] ∃[ response ] Step before (get-tweet pid) after response
+get-tweet-happy-path before pid p pid-is =
+  before , tweet p , successful-get-post pid-is
+
+signup-happy-path :
+  (before : State) → (username password : String) →
+  State.account-at before username ≡ nothing →
+  ∃[ after ] ∃[ response ] Step before (signup username password) after response
+signup-happy-path
+  before@(state post-at account-at session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions only-valid-post-authors
+                  only-valid-posts only-used-pids)
+  username password username-is =
+  let
+    account-at' = add-account username (account password) account-at
+    only-valid-sessions' =
+      add-account-valid-sessions only-valid-sessions
+    only-valid-post-authors' =
+      add-account-valid-authors only-valid-post-authors
+    after = state post-at account-at' session-at newest-first
+                  used-pids used-sids
+                  only-valid-sessions'
+                  only-valid-post-authors'
+                  only-valid-posts
+                  only-used-pids
+    others-preserved = λ username' username≢username' →
+      let username'≢username : username' ≢ username
+          username'≢username eq = username≢username' (sym eq)
+      in sym (add-account-diff username'≢username)
+  in after , ok ,
+     successful-create-account username-is (add-account-same {username})
+       others-preserved refl refl
+
+step-is-total :
+  ∀ (before : State) →
+  ∀ (cmd : Command) →
+  ∃[ after ] ∃[ response ] Step before cmd after response
+step-is-total before (send-tweet sid text)
+  with State.session-at before sid in sid-is
+... | unused =
+  before , auth-error ,
+  auth-error {before} {sid} {send-tweet sid text} refl
+    (λ author eq → unused≢active (trans (sym sid-is) eq))
+... | revoked =
+  before , auth-error ,
+  auth-error {before} {sid} {send-tweet sid text} refl
+    (λ author eq → unused≢active (trans (sym sid-is) eq))
+... | active username =
+  send-tweet-happy-path before sid username text sid-is
+step-is-total before (get-tweet pid) with State.post-at before pid in pid-is
+... | nothing = before , not-found , post-does-not-exist pid-is
+... | just p = get-tweet-happy-path before pid p pid-is
+step-is-total before (signup username password)
+  with State.account-at before username in username-is
+... | just x =
+  before , account-exists ,
+  failed-create-account (λ eq → just≢nothing (trans (sym username-is) eq))
+... | nothing = signup-happy-path before username password username-is
+step-is-total before (login username password)
+  with State.account-at before username in username-is
+... | nothing =
+  before , auth-error , failed-login-missing-account username-is
+... | just (account password')
+  with password ≟ₛ password'
+... | no neq =
+  before , auth-error , failed-login-wrong-password username-is neq
+... | yes password-is = login-happy-path username password password'
+                                         before username-is password-is
+-- ## hide end
+```
+
+Continuing from here should be rather straight forward and require few additional concepts. We have  a formal spec now and have explored writing some proofs against it. With some more features we could write more interesting (and hopefully less complicated) proofs such as:
+
+```agda
+CantReplyToDeletedTweet =
+  ∀ {before after sid txt parent pid post} →
+  State.post-at before parent ≡ just post →
+  Post.status post            ≡ deleted →
+  ¬ Step before (publish sid txt (just parent)) after (created-post pid)
+
+CantReplyToTweetYouCantRead =
+  ∀ {before after sid pid txt parent} →
+  ¬ CanReadPost before sid parent →
+  ¬ Step before (publish sid txt (just parent)) after (created-post pid)
+
+FailedDeleteDoesNothing =
+  ∀ {before after sid pid status} →
+  Step before (delete sid pid) after status →
+  status ≢ success →
+  before ≡ after
+
+-- (Implementations omitted)
+```
+
+The last tip I have for you is to write your proofs in negation of what you have written in the spec, or else you'll just end up calling the rule you've written. So for the examples above, if we have a rule that says you can only reply to posts you can read, the proof would be to say you can't reply to posts you can't read.
+
+I hope I've shown that writing formal specs isn't too complicated even if there are a lot of easy traps to fall into and especially if you're leaving the proofs to your agents. I also want to repeat the point from the introduction that formal verification (not specification) is only as good as the spec you're proving compliance with. It's trivial to just specify whatever actual behaviour you have if you write the spec afterwards and this helps no one.
+
+In the next part we'll explore how it went to have a couple of different small AI models implement this clone based only upon the spec. The repo containing the full original code can be found [here](https://github.com/SKyletoft/formal-twitter).
