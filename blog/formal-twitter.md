@@ -1,4 +1,4 @@
-# Formal Twitter: My Adventures In Formal Specification
+# My Adventures In Formal Specification - Writing the spec
 
 Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th December 2026 [REMEBMER TO UPDATE ME] -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
 
@@ -9,7 +9,7 @@ Should I just use record syntax?
 AI Disclosure: All my logic has been reviewed by an AI because I am an idiot.
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
-One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small twitter-like.
+One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small twitter-like [sic].
 
 ## What even is this?
 
@@ -28,7 +28,7 @@ The goal here is then to write an Agda program that describes (but doesn't actua
 
 ## Agda Syntax Primer
 <details>
-<summary>Hopefully you can skip this, but in case you're not familiar with Haskell-like syntaxes.</summary>
+<summary>Hopefully you can skip this, but in case you're not familiar with Haskell-like syntaxes. (Click to expand)</summary>
 
 ```agda
 a : b
@@ -53,8 +53,8 @@ data Card : Set where
 And just like Rust variants can also carry data. This is the equivalent of:
 ```rust
 enum Card {
-	Joker,
-	Number(Natural, Suit)
+        Joker,
+        Number(Natural, Suit)
 }
 ```
 
@@ -102,13 +102,15 @@ We could also represent it as a type generic over input and output values, with 
 data Step : State → Command → State → Response → Set
 ```
 
-This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse.
+This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse. We can handwave away how requirements are to be met in practice and it brings us the possibility to model divergent behaviour: when there are multiple valid outcomes of an event. (Think of threads, it's valid for any thread to continue next)
 
 How do we then describe anything happening?
 
 Let's start with describing the action of sending out a tweet. First we need to actually define our State, Command and Response types. We'll start simple with Posts just being Strings:
 
 ```agda
+module FormalTwitter where
+
 Post : Set
 Post = String
 
@@ -140,6 +142,27 @@ Except this isn't quite what we want. Our forall bounds are too wide, we don't a
 First we define what it means for a list to contain something and then we add the precondition that the after-list contains the new post:
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.String                   using (String)
+
+module FormalTwitter where
+
+Post : Set
+Post = String
+
+data Command : Set where
+  send-tweet : Post → Command
+
+data Response : Set where
+  ok : Response
+
+record State : Set where
+  constructor state
+  field
+    all-posts : List Post
+
+-- ## hide end
 data _∈_ (x : a) : List a → Set where
   -- The pair of an element and the list containing that element
   -- as it's first item proves that the item is in a list
@@ -161,6 +184,16 @@ There, now we've added a requirement that the tweet must also exist after it's b
 So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe)
+open import Agda.Builtin.String                   using (String)
+
+module FormalTwitter where
+
+Post : Set
+Post = String
+
+-- ## hide end
 record State : Set where
   constructor state
   field
@@ -170,7 +203,19 @@ record State : Set where
 And as we haven't imposed any requirements on order or that the ids are contiguous, let's move the key out to an opaque marker type:
 
 ```agda
-postulate PostId : Set
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe)
+open import Agda.Builtin.String                   using (String)
+
+-- ## hide end
+module FormalTwitter
+  (PostId : Set)
+  where
+-- ## hide start
+
+Post : Set
+Post = String
+-- ## hide end
 
 record State : Set where
   constructor state
@@ -181,6 +226,30 @@ record State : Set where
 We can then much more easily say what we actually want in our step:
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.String                   using (String)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+module FormalTwitter
+  (PostId : Set)
+  where
+
+Post : Set
+Post = String
+
+record State : Set where
+  constructor state
+  field
+    post-at : PostId → Maybe Post
+
+data Command : Set where
+  send-tweet : Post → Command
+
+data Response : Set where
+  ok : Response
+
+-- ## hide end
 data Step : State → Command → State → Response → Set where
   sucessful-post :
     ∀ (before after : State) →
@@ -194,15 +263,27 @@ data Step : State → Command → State → Response → Set where
     Step before (send-tweet p) after ok
 ```
 
-Let's add authentication next. How to represent session tokens is an implementation detail, so just postulate that.
+Let's add authentication next. How to represent session tokens is an implementation detail, let's add a dependency on that existing.
 We also need the status of a session token, and an account.
 
 ```agda
-postulate SessionId : Set
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe)
+open import Agda.Builtin.String                   using (String)
+
+-- ## hide end
+module FormalTwitter
+  (PostId SessionId: Set) -- Added SessionId
+  where
+-- ## hide start
+
+Post : Set
+Post = String
+-- ## hide end
 
 data SessionStatus : Set where
-  unused : SessionStatus
-  active : (username : String) → SessionStatus
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
   revoked : SessionStatus
 
 data Account : Set where
@@ -212,27 +293,67 @@ data Account : Set where
 and then we can add them to our `State` type:
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe)
+open import Agda.Builtin.String                   using (String)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+Post : Set
+Post = String
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+-- ## hide end
 record State : Set where
   constructor state
   field
-    post-at      : PostId              → Maybe Post
-    account-at   : (username : String) → Maybe Account
-    session-at   : SessionId           → SessionStatus
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
 ```
 
 This then introduces a new problem. What if we have a session that points at an account that doesn't exist? We could require a proof of that on every step that touches sessions or accounts, or we could just add a proof to our `State`.
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe; just)
+open import Agda.Builtin.String                   using (String)
+open import Relation.Binary.PropositionalEquality using (_≡_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+Post : Set
+Post = String
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
 record State : Set where
   constructor state
   field
-    post-at      : PostId              → Maybe Post
-    account-at   : (username : String) → Maybe Account
-    session-at   : SessionId           → SessionStatus
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
 
+-- ## hide end
     all-sessions-are-valid :
-      ∀ (sid : SessionId) →
-      ∀ (username account) →
+      ∀ {sid username account} →
       session-at sid ≡ active username →
       account-at username ≡ just account
 ```
@@ -242,6 +363,72 @@ Except we have now fallen down the second easy mistake to make! ∀-scoping. Whi
 This is not what we want, so how do we fix it? The problem is that a variable that we just need in the conclusion is universally scoped, so we need to narrow it to just the line it's in. That is a use case for ∃, there exists.
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe; just)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+Post : Set
+Post = String
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record State : Set where
+  constructor state
+  field
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
+
+-- ## hide end
+    only-valid-sessions :
+      ∀ {sid username} →
+      session-at sid ≡ active username →
+      ∃[ account ] account-at username ≡ just account
+```
+
+We can then require authentication to tweet:
+
+```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+open import Helpers                               using (_∧_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+-- ## hide end
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+-- ## hide start
+
 record State : Set where
   constructor state
   field
@@ -250,36 +437,32 @@ record State : Set where
     session-at : SessionId           → SessionStatus
 
     only-valid-sessions :
-      ∀ (sid username) →
+      ∀ {sid username} →
       session-at sid ≡ active username →
       ∃[ account ] account-at username ≡ just account
-```
-
-We can then require authentication to tweet:
-
-```agda
-record Post : Set where
-  constructor post
-  field
-    author : String
-    text : String
+-- ## hide end
 
 data Command : Set where
   send-tweet : SessionId → String → Command
 
+-- ## hide start
+data Response : Set where
+  ok : Response
+
+-- ## hide end
 data Step : State → Command → State → Response → Set where
   sucessful-post :
     ∀ (before after : State) →
     ∀ (pid : PostId) →
     ∀ (sid : SessionId) →
-    ∀ (username : String) →
-    State.session-at sid ≡ just username → -- session exists check
+    ∀ (author: String) →
+    State.session-at sid     ≡ active author → -- session exists check
     State.post-at before pid ≡ nothing →
     State.post-at after pid  ≡ just (post author text) →
     (∀ pid' →
       pid ≢ pid' →
       State.post-at before pid' ≡ State.post-at after pid') →
-    -- Added new unchanged checks
+      -- Added new unchanged checks
     State.account-at before ≡ State.account-at after →
     State.session-at before ≡ State.session-at after →
     Step before (send-tweet sid text) after ok
@@ -288,6 +471,31 @@ data Step : State → Command → State → Response → Set where
 And repeat the validity check for usernames in posts against existing accounts:
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.Maybe                    using (Maybe; just)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+-- ## hide end
 record State : Set where
   constructor state
   field
@@ -301,7 +509,7 @@ record State : Set where
       ∃[ account ] account-at username ≡ just account
     only-valid-post-authors :
       ∀ (pid post author) →
-      post-at pid ≡ just post →
+      post-at pid      ≡ just post →
       Post.author post ≡ author →
       ∃[ account ] account-at author ≡ just account
 ```
@@ -309,6 +517,53 @@ record State : Set where
 Let's say we also want an ordered list of all posts made in chronological order, newest first.
 
 ```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+data _∈_ (x : a) : List a → Set where
+  here  : ∀ {xs}            → x ∈ (x ∷ xs)
+  there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
+
+record State : Set where
+  constructor state
+  field
+    post-at    : PostId              → Maybe Post
+    account-at : (username : String) → Maybe Account
+    session-at : SessionId           → SessionStatus
+
+    only-valid-sessions :
+      ∀ (sid username) →
+      session-at sid ≡ active username →
+      ∃[ account ] account-at username ≡ just account
+    only-valid-post-authors :
+      ∀ (pid post author) →
+      post-at pid      ≡ just post →
+      Post.author post ≡ author →
+      ∃[ account ] account-at author ≡ just account
+
+-- ## hide end
     newest-first : List PostId
 
     only-valid-posts :
@@ -321,14 +576,476 @@ But that only says that all posts in newest-first are real posts, we also want t
 
 While the former seems harder to make a mistake with, it quickly becomes messy with every list operation that needs to be reimplemented for your new list type and proofs get a lot more involved as you can never have an invalid intermediate state while doing anything.
 
-...
+The same applies to every type we add. Moving the post invariants into each post is not worth it. (Unless there's a brilliant strategy I haven't figured out yet. The idea is still so much nicer.)
 
-* pros and cons
+To build up to my next point, let's add some more actions:
 
-* totality - both pro and con
-* function: implies more concrete data structures, though not required
-* type: can handwave away requirements
-	    can (but doesn't have to) model divergent behaviour
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 
+open import Helpers                               using (_∧_; _∈_)
 
-...
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+data _∈_ (x : a) : List a → Set where
+  here  : ∀ {xs}            → x ∈ (x ∷ xs)
+  there : ∀ {y xs} → x ∈ xs → x ∈ (y ∷ xs)
+
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first : List PostId
+
+    only-valid-sessions :
+      ∀ (sid username) →
+      session-at sid ≡ active username →
+      ∃[ account ] account-at username ≡ just account
+    only-valid-post-authors :
+      ∀ (pid post author) →
+      post-at pid      ≡ just post →
+      Post.author post ≡ author →
+      ∃[ account ] account-at author ≡ just account
+    only-valid-posts :
+      ∀ (pid) →
+      pid ∈ newest-first →
+      ∃[ post ] post-at pid ≡ just post
+
+-- ## hide end
+data Command : Set where
+  send-tweet : Post            → Command
+  get-tweet  : PostId          → Command
+  signup     : String → String → Command
+  login      : String → String → Command
+
+data Response : Set where
+  ok        :             Response
+  tweet     : Post      → Response
+  logged-in : SessionId → Response
+
+data Step : State → Command → State → Response → Set where
+  successful-get-post :
+    ∀ {before p pid} →
+    State.post-at pid ≡ just p →
+    Step before (get-tweet pid) before (tweet p)
+
+  successful-create-account :
+    ∀ {before after username password} →
+    State.account-at before username ≡ nothing →
+    State.account-at after username  ≡ just (account password) →
+    (∀ username' →
+      username ≢ username' →
+      State.account-at before username' ≡ State.account-at after username') →
+    State.post-at before    ≡ State.post-at after →
+    State.session-at before ≡ State.session-at after) →
+    Step before (signup username password) after ok
+
+  successful-login :
+    ∀ {before after username password sid} →
+    State.account-at before username ≡ account password →
+    State.session-at before sid      ≡ unused →
+    State.session-at after sid       ≡ active username →
+    (∀ sid' →
+      sid ≢ sid' →
+      State.session-at before sid' ≡ State.session-at after sid') →
+    State.account-at before ≡ State.account-at after →
+    State.post-at before    ≡ State.post-at after) →
+    Step before (login username password) after (logged-in sid)
+```
+
+Nothing new here, just more of the same.
+
+At this point we have four actions. Let's try to prove that our model is total, meaning that we have a defined outcome for any input:
+
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.Sigma                    using (Σ; _,_)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+open import Helpers                               using (_∧_; _∈_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first : List PostId
+
+    only-valid-sessions :
+      ∀ (sid : SessionId) (username : String) →
+      session-at sid ≡ active username →
+      ∃[ acc ] account-at username ≡ just acc
+
+    only-valid-post-authors :
+      ∀ (pid : PostId) (p : Post) (author : String) →
+      post-at pid   ≡ just p →
+      Post.author p ≡ author →
+      ∃[ acc ] account-at author ≡ just acc
+
+    only-valid-posts :
+      ∀ (pid : PostId) →
+      pid ∈ newest-first →
+      ∃[ p ] post-at pid ≡ just p
+
+data Command : Set where
+  send-tweet : SessionId → String → Command
+  get-tweet  : PostId             → Command
+  signup     : String → String    → Command
+  login      : String → String    → Command
+
+data Response : Set where
+  ok        :             Response
+  tweet     : Post      → Response
+  logged-in : SessionId → Response
+
+data Step : State → Command → State → Response → Set where
+  successful-post :
+    ∀ (before after : State) (pid : PostId)
+      (sid : SessionId) (author : String) (text : String) →
+    State.session-at before sid ≡ active author →
+    State.post-at before pid    ≡ nothing →
+    State.post-at after pid     ≡ just (post author text) →
+    (∀ pid' →
+      pid ≢ pid' →
+      State.post-at before pid' ≡ State.post-at after pid'
+      ∧ State.account-at before ≡ State.account-at after
+      ∧ State.session-at before ≡ State.session-at after) →
+    Step before (send-tweet sid text) after ok
+
+  successful-get-post :
+    ∀ {before p pid} →
+    State.post-at before pid ≡ just p →
+    Step before (get-tweet pid) before (tweet p)
+
+  successful-create-account :
+    ∀ {before after username password} →
+    State.account-at before username ≡ nothing →
+    State.account-at after username  ≡ just (account password) →
+    (∀ username' →
+      username ≢ username' →
+      State.account-at before username' ≡ State.account-at after username') →
+    State.post-at before    ≡ State.post-at after →
+    State.session-at before ≡ State.session-at after →
+    Step before (signup username password) after ok
+
+  successful-login :
+    ∀ {before after username password sid} →
+    State.account-at before username ≡ just (account password) →
+    State.session-at before sid      ≡ unused →
+    State.session-at after sid       ≡ active username →
+    (∀ sid' →
+      sid ≢ sid' →
+      State.session-at before sid' ≡ State.session-at after sid') →
+    State.account-at before ≡ State.account-at after →
+    State.post-at before    ≡ State.post-at after →
+    Step before (login username password) after (logged-in sid)
+
+-- ## hide end
+step-is-total :
+  ∀ (before : State) →
+  ∀ (cmd : Command) →
+  ∃[ after ] ∃[ response ] Step before cmd after response
+```
+
+So let's give the first command a shot. First we pattern match on the command to get the variant we're after. Then again on the result of looking up the session in session-at. And then we fill in all the obvious fields (`≡`-requirements in the prerequisites).
+
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.Sigma                    using (Σ; _,_)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+open import Helpers                               using (_∧_; _∈_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first :                       List PostId
+
+    only-valid-sessions :
+      ∀ (sid : SessionId) (username : String) →
+      session-at sid ≡ active username →
+      ∃[ acc ] account-at username ≡ just acc
+
+    only-valid-post-authors :
+      ∀ (pid : PostId) (p : Post) (author : String) →
+      post-at pid   ≡ just p →
+      Post.author p ≡ author →
+      ∃[ acc ] account-at author ≡ just acc
+
+    only-valid-posts :
+      ∀ (pid : PostId) →
+      pid ∈ newest-first →
+      ∃[ p ] post-at pid ≡ just p
+
+data Command : Set where
+  send-tweet : SessionId → String → Command
+  get-tweet  : PostId             → Command
+  signup     : String → String    → Command
+  login      : String → String    → Command
+
+data Response : Set where
+  ok        :             Response
+  tweet     : Post      → Response
+  logged-in : SessionId → Response
+
+data Step : State → Command → State → Response → Set where
+  successful-post :
+    ∀ (before after : State) (pid : PostId)
+      (sid : SessionId) (author : String) (text : String) →
+    State.session-at before sid ≡ active author →
+    State.post-at before pid    ≡ nothing →
+    State.post-at after pid     ≡ just (post author text) →
+    (∀ pid' →
+      pid ≢ pid' →
+      State.post-at before pid' ≡ State.post-at after pid'
+      ∧ State.account-at before ≡ State.account-at after
+      ∧ State.session-at before ≡ State.session-at after) →
+    Step before (send-tweet sid text) after ok
+
+  successful-get-post :
+    ∀ {before p pid} →
+    State.post-at before pid ≡ just p →
+    Step before (get-tweet pid) before (tweet p)
+
+  successful-create-account :
+    ∀ {before after username password} →
+    State.account-at before username ≡ nothing →
+    State.account-at after username  ≡ just (account password) →
+    (∀ username' →
+      username ≢ username' →
+      State.account-at before username' ≡ State.account-at after username') →
+    State.post-at before    ≡ State.post-at after →
+    State.session-at before ≡ State.session-at after →
+    Step before (signup username password) after ok
+
+  successful-login :
+    ∀ {before after username password sid} →
+    State.account-at before username ≡ just (account password) →
+    State.session-at before sid      ≡ unused →
+    State.session-at after sid       ≡ active username →
+    (∀ sid' →
+      sid ≢ sid' →
+      State.session-at before sid' ≡ State.session-at after sid'
+    State.account-at before ≡ State.account-at after →
+    State.post-at before    ≡ State.post-at after) →
+    Step before (login username password) after (logged-in sid)
+
+-- ## hide end
+step-is-total :
+  ∀ (before : State) →
+  ∀ (cmd : Command) →
+  ∃[ after ] ∃[ response ] Step before cmd after response
+step-is-total before@(state post-at account-at session-at newest-first
+                            only-valid-sessions only-valid-post-authors
+                            only-valid-posts)
+              (send-tweet sid text)
+  with session-at sid in sid-is
+... | unused = {!!}
+... | revoked = {!!}
+... | active username =
+  let post = post username text
+      post-at' = {!!}
+      pid = {!!}
+      after = state post-at' account-at session-at (pid ∷ newest-first)
+                    only-valid-sessions {!!} {!!}
+  in after , ok , successful-post before after pid sid username text sid-is {!!} {!!} {!!}
+step-is-total _ _ = {!!}
+```
+
+That gets us pretty far, but still leaves us with a lot of holes (`{!!}`) and two problems:
+* We have no way of creating new `PostId`s, or to check them for equality.
+* Our spec isn't total in the first place, we haven't defined any behaviour for when authentication fails.
+
+Let's start with the first problem. We already consider the representation of `PostId` to be outside of the scope of this spec, so we might as well require equality and creation operations as well. For creation we also need to carry some form of state if we want to actually show that we're getting a new, unused id every time.
+
+```agda
+CreateNew : Set → Set₁
+CreateNew type =
+  (used : type → Set) →
+  ∃[ (used' , sid) ] (¬ (used sid)) ∧ used' sid ∧ (∀ {s} → used s → used' s)
+```
+
+Though unfortunately type inference breaks the with the ∃ and using unbounded infinite sets here isn't logically sound, so we'll have to fall back to an uglier version with Σ-types and lists.
+
+```agda
+-- ## hide start
+open import Helpers                               using (_∈_)
+
+-- ## hide end
+CreateNew : Set → Set
+CreateNew element =
+  (us : List element) →
+  Σ ((List element) × element) (λ { (us' , sid) → sid ∉ us
+                                                  ∧ sid ∈ us'
+                                                  ∧ (∀ {s} → s ∈ us → s ∈ us') })
+```
+
+And to use this we must also add our new postid state tracker to our `State` type and an invariant that all pids we use must agree with the postid state tracker.
+
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+open import Relation.Nullary.Negation.Core        using (¬_)
+
+open import Helpers                               using (_∧_; _∈_; _∉_)
+
+module FormalTwitter
+  (PostId SessionId : Set)
+  where
+
+data SessionStatus : Set where
+  unused  : SessionStatus
+  active  : (username : String) → SessionStatus
+  revoked : SessionStatus
+
+data Account : Set where
+  account : (password : String) → Account
+
+record Post : Set where
+  constructor post
+  field
+    author : String
+    text   : String
+
+-- ## hide end
+-- in record State
+-- ## hide start
+record State : Set where
+  constructor state
+  field
+    post-at      : PostId              → Maybe Post
+    account-at   : (username : String) → Maybe Account
+    session-at   : SessionId           → SessionStatus
+    newest-first :                       List PostId
+-- ## hide end
+    used-pids    :                       List PostId
+
+-- ## hide start
+    only-valid-sessions :
+      ∀ (sid : SessionId) (username : String) →
+      session-at sid ≡ active username →
+      ∃[ acc ] account-at username ≡ just acc
+
+    only-valid-post-authors :
+      ∀ (pid : PostId) (p : Post) (author : String) →
+      post-at pid   ≡ just p →
+      Post.author p ≡ author →
+      ∃[ acc ] account-at author ≡ just acc
+
+    only-valid-posts :
+      ∀ (pid : PostId) →
+      pid ∈ newest-first →
+      ∃[ p ] post-at pid ≡ just p
+
+-- ## hide end
+    only-used-pids :
+      ∀ (pid : PostId) →
+      (pid ∉ used-pids → post-at pid ≡ nothing)
+      ∧ (pid ∈ used-pids → post-at pid ≢ nothing)
+```
+
+Then we also want equality. At runtime we would be satisfied with booleans, but for proofs we want a type that either carries the proof of equality or a proof of inequality. `a : Set → (x y : a) → (x ≡ y) ∨ ¬ (x ≡ y)`. But for ease of use we'll use the standard library's version of it: `DecidableEquality a`
+
+```agda
+-- ## hide start
+open import Agda.Builtin.List                     using (List; _∷_)
+open import Agda.Builtin.Maybe                    using (Maybe; just; nothing)
+open import Agda.Builtin.Sigma                    using (Σ; _,_)
+open import Agda.Builtin.String                   using (String)
+open import Data.Product                          using (∃-syntax)
+open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
+
+open import Helpers                               using (_∧_; _∈_)
+
+-- ## hide end
+module FormalTwitter
+  (SessionId PostId : Set)
+  (new-sid : CreateNew SessionId)
+  (new-pid : CreateNew PostId)
+  (_≟ₚ_  : DecidableEquality PostId)
+  (_≟ₛᵢ_ : DecidableEquality SessionId)
+  where
+```
+
+That allows us to finish the happy paths, though unfortunately the proofs end up being too big to be worth explaining here.
+
+```agda
+REDO THIS WITH THE OLD CreateNew TYPE
+```
+
+Which leads us back to the other issue: our spec not being total. Writing the totality proof
