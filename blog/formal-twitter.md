@@ -1,6 +1,6 @@
 # My Adventures In Formal Specification - Writing the Spec
 
-Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 17th December 2026 -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
+Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 22nd December 2026 -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
 
 AI Disclosure: All my logic has been reviewed by an AI because I am an idiot. The text is entirely written by me.
 
