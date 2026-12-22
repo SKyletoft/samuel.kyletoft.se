@@ -15,7 +15,7 @@ Proof assistants are programming languages + tooling that rely on a corresponden
 
 AND (`∧`) is a struct/tuple, OR (`∨`) is a union/enum, IMPLICATION (`→`) is a function, the unit type is TRUE (`⊤`) and the empty type is FALSE (`⊥`).
 
-The slightly more advanced THERE EXISTS (`∃`) and FORALL (`∀`) aren't a part of your normal type systems, but they are here in Agda, so we'll be using them.
+The slightly more advanced THERE EXISTS (`∃`), FORALL (`∀`) and type level equality (`≡`) aren't a part of your normal type systems, but they are here in Agda, so we'll be using them.
 
 All programs are proofs, it's just that most don't prove anything interesting. 42 is a proof that numbers exist.
 The important detail is that our language doesn't really have escape hatches outside of defining new axioms (`postulate`s) and all programs must terminate, so we can't just implement a proof of anything through infinite recursion.
@@ -94,6 +94,8 @@ Is read "there exists an x such that f of x". For when we need a proof that does
 `⊥` is the empty type, defined as the "enum" with no constructors. Impossible functions return this type and it typechecks when we can prove that we can never reach a value (or by returning an existing ⊥).
 
 `¬ x` is read "not x" and is an alias for `x → ⊥`. And any operator with a line through is typically an alias for ¬ (that operator), so `x ≢ y` is `¬ (x ≡ y)` and `x ∉ xs` is `¬ (x ∈ xs)`.
+
+`x ≡ y` is a proof of equality. Constructing it is hard, but it's what all of mathematical proofs is about. For our purposes here we are just going to accept it as a result of the `≟` operator, the fancier equivalent to your typical `==`.
 
 Agda doesn't just have `data` for creating types, it also has `record`. A `record` is a struct and can only have one constructor. While it'd be more elegant to just have a `data`-type with just one constructor, compiler internal analysis reasons only allow us to match a value with an irrefutable pattern if it's a record, so we have to use them to not have to use `case_of_`-expressions everywhere.
 
@@ -227,7 +229,7 @@ There, now we've added a requirement that the tweet must also exist after it's b
 
 ## Abstracting Over the Data Structure
 
-So what to do instead? Lists are already essentially just partial functions of `Nat → a`. (Or whatever your indexing type is, `size_t` in C, `usize` in Rust. This is Agda, so we use natural numbers.) Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
+So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
 
 ```agda
 -- ## hide start
@@ -310,8 +312,6 @@ data Step : State → Command → State → Response → Set where
 ```
 
 This opaque marker type is now a type that the entire module is dependent on. Anyone who imports the module will have to provide an actual type here. I did this to separate my model from my implementation details. Our spec doesn't care about cryptography details, we can do that in a different module that just passes on its results to us.
-
-`x ≡ y` is a proof of equality. Constructing it is hard, but it's what all of mathematical proofs is about. For our purposes here we are just going to accept it as a result of the `≟` operator, the fancier equivalent to your typical `==`.
 
 ## Authentication and Quantifier Scope
 
