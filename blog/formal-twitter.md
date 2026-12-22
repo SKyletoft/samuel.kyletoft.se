@@ -5,7 +5,7 @@ Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 22nd Decem
 AI Disclosure: All my logic has been reviewed by AI, the text is entirely written by me.
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
-One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is a part of my adventures in formal specification and AI-implementations, and using them to implement a small Twitter-clone.
+One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is a [part of my adventures in formal specification](/formal-twitter-intro.html) and AI-implementations, and using them to implement a small Twitter-clone.
 
 ## What even is this?
 
