@@ -18,7 +18,7 @@ AND (`∧`) is a struct/tuple, OR (`∨`) is a union/enum, IMPLICATION (`→`) i
 The slightly more advanced THERE EXISTS (`∃`) and FORALL (`∀`) aren't a part of your normal type systems, but they are here in Agda, so we'll be using them.
 
 All programs are proofs, it's just that most don't prove anything interesting. 42 is a proof that numbers exist.
-The important detail is that our language doesn't really have escape hatches and all programs must terminate, so we can't just implement a proof of anything through infinite recursion.
+The important detail is that our language doesn't really have escape hatches outside of defining new axioms (`postulate`s) and all programs must terminate, so we can't just implement a proof of anything through infinite recursion.
 
 The goal here is then to write an Agda program that describes (but doesn't actually implement) our desired behaviour and to then write some proofs about it to show that our specification leads to what we expect. It's a way to make sure your plans are coherent in a computer checkable way, as opposed to plain English which only you can reason about.
 
