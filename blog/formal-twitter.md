@@ -223,7 +223,7 @@ data Step : State → Command → State → Response → Set where
     Step before (send-tweet p) after ok
 ```
 
-There, now we've added a requirement that the tweet must also exist after it's been posted. But this is still too relaxed. We have said nothing about keeping all other tweets. And we have made the big mistake I made way too many times before I learned: we have bound ourselves too closely to a specific data structure. Doing this either forces our implementation to use it, in which case why are we writing a spec in Agda instead of just writing the entire program? or it makes us write a bunch of proofs that our final choice of data structures are equivalent with the ones we chose in the spec.
+There, now we've added a requirement that the tweet must also exist after it's been posted. But this is still too relaxed. We have said nothing about keeping all other tweets. And we have made the big mistake I made way too many times before I learnt: we have bound ourselves too closely to a specific data structure. Doing this either forces our implementation to use it, in which case why are we writing a spec in Agda instead of just writing the entire program? or it makes us write a bunch of proofs that our final choice of data structures are equivalent with the ones we chose in the spec.
 
 ## Abstracting Over the Data Structure
 
