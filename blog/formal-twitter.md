@@ -97,6 +97,8 @@ Is read "there exists an x such that f of x". For when we need a proof that does
 
 Agda doesn't just have `data` for creating types, it also has `record`. A `record` is a struct and can only have one constructor. While it'd be more elegant to just have a `data`-type with just one constructor, compiler internal analysis reasons only allow us to match a value with an irrefutable pattern if it's a record, so we have to use them to not have to use `case_of_`-expressions everywhere.
 
+`{!!}` is a hole. Agda is an *interactive* theorem prover and holes are there to compile anything with just a warning while you're still working on your program.
+
 </details>
 
 ## Formal semantics
