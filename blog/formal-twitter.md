@@ -93,7 +93,7 @@ Is read "there exists an x such that f of x". For when we need a proof that does
 
 `⊥` is the empty type, defined as the "enum" with no constructors. Impossible functions return this type and it typechecks when we can prove that we can never reach a value (or by returning an existing ⊥).
 
-`¬ x` is read "not x" and is an alias for `x → ⊥`.
+`¬ x` is read "not x" and is an alias for `x → ⊥`. And any operator with a line through is typically an alias for ¬ (that operator), so `x ≢ y` is `¬ (x ≡ y)` and `x ∉ xs` is `¬ (x ∈ xs)`.
 
 Agda doesn't just have `data` for creating types, it also has `record`. A `record` is a struct and can only have one constructor. While it'd be more elegant to just have a `data`-type with just one constructor, compiler internal analysis reasons only allow us to match a value with an irrefutable pattern if it's a record, so we have to use them to not have to use `case_of_`-expressions everywhere.
 
@@ -310,6 +310,8 @@ data Step : State → Command → State → Response → Set where
 ```
 
 This opaque marker type is now a type that the entire module is dependent on. Anyone who imports the module will have to provide an actual type here. I did this to separate my model from my implementation details. Our spec doesn't care about cryptography details, we can do that in a different module that just passes on its results to us.
+
+`x ≡ y` is a proof of equality. Constructing it is hard, but it's what all of mathematical proofs is about. For our purposes here we are just going to accept it as a result of the `≟` operator, the fancier equivalent to your typical `==`.
 
 ## Authentication and Quantifier Scope
 
