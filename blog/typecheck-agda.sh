@@ -45,6 +45,13 @@ BEGIN {
 			if (name != "")
 				exported[name] = 1
 		}
+		if (line ~ /^[ \t]+[A-Za-z_][^ \t:]*[ \t]*:/) {
+			name = line
+			sub(/^[ \t]+/, "", name)
+			sub(/[ \t]*:.*/, "", name)
+			if (name != "")
+				exported[name] = 1
+		}
 	}
 	close(imports)
 }
@@ -67,6 +74,15 @@ inblock && /^```[[:space:]]*$/ {
 			sub(/^(data|record)[ \t]+/, "", line)
 			sub(/[ \t:{].*/, "", line)
 			name = line
+		} else if (line ~ /^variable[ \t]+/) {
+			sub(/^variable[ \t]+/, "", line)
+			sub(/[ \t]*:.*/, "", line)
+			n = split(line, vnames, /[ \t]+/)
+			for (j = 1; j <= n; j++) {
+				vname = vnames[j]
+				if (vname != "" && (vname in exported))
+					hidden = hidden (hidden == "" ? "" : "; ") vname
+			}
 		} else if (line ~ /^[A-Za-z_][^ \t:]*[ \t]*:/) {
 			sub(/[ \t]*:.*/, "", line)
 			name = line

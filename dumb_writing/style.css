@@ -14,11 +14,19 @@ p {
 h1, h2, h3, h4, h5, h6 {
 	text-align: left;
 }
-pre {
+pre,
+pre.sourceCode {
 	font-family: "Roboto Mono", monospace;
 	background-color: #f5f5f5;
 	padding: 1rem;
 	overflow-x: auto;
+}
+/* Pandoc's default stylesheet makes the wrapper scroll and sets
+   `.sourceCode { overflow: visible }`, which overrides `pre`. That moves the
+   <pre> (and its background) along with the text, so let the <pre> scroll
+   instead. */
+div.sourceCode {
+	overflow: visible;
 }
 code {
 	font-family: "Roboto Mono", monospace;
