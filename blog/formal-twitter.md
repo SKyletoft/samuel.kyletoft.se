@@ -991,7 +991,8 @@ step-is-total before@(state post-at account-at session-at newest-first
       pid = {!!}
       after = state post-at' account-at session-at (pid ∷ newest-first)
                     only-valid-sessions {!!} {!!}
-  in after , ok , successful-post before after pid sid username text sid-is {!!} {!!} {!!} {!!} {!!}
+  in after , ok ,
+     successful-post before after pid sid username text sid-is {!!} {!!} {!!} {!!} {!!}
 step-is-total _ _ = {!!}
 ```
 
