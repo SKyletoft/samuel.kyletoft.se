@@ -2,10 +2,10 @@
 
 Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 22nd December 2026 -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter.md)
 
-AI Disclosure: All my logic has been reviewed by an AI because I am an idiot. The text is entirely written by me.
+AI Disclosure: All my logic has been reviewed by an AI, the text is entirely written by me.
 
 There has been a lot of talk about AI in coding over the past year and while it can do a lot of impressive things, the one thing it can never do in our current systems is establish trust or understanding in the human asking for the work to be done.
-One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is my adventures in formal specification and AI-implementations, and using them to implement a small Twitter-clone.
+One proposed solution is to give the AI much more rigorous formal specifications. It's still a step short of formal verification of the actual program, but it sounded interesting enough to try. This post is a part of my adventures in formal specification and AI-implementations, and using them to implement a small Twitter-clone.
 
 ## What even is this?
 
@@ -121,6 +121,8 @@ data Step : State → Command → State → Response → Set where
 
 This has a bit more flexibility up front but doesn't bring totality proofs by default and the error messages are a fair bit worse. We can handwave away how requirements are to be met in practice and it brings us the possibility to model non-deterministic behaviour: when there are multiple valid outcomes of an event. (Think of threads, it's valid for any thread to continue next)
 
+## A First Transition
+
 How do we then describe anything happening?
 
 Let's start with describing the action of sending out a tweet. First we need to actually define our State, Command and Response types. We'll start simple with Posts just being Strings:
@@ -221,6 +223,8 @@ data Step : State → Command → State → Response → Set where
 
 There, now we've added a requirement that the tweet must also exist after it's been posted. But this is still too relaxed. We have said nothing about keeping all other tweets. And we have made the big mistake I made way too many times before I learned: we have bound ourselves too closely to a specific data structure. Doing this either forces our implementation to use it, in which case why are we writing a spec in Agda instead of just writing the entire program? or it makes us write a bunch of proofs that our final choice of data structures are equivalent with the ones we chose in the spec.
 
+## Abstracting Over the Data Structure
+
 So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
 
 ```agda
@@ -304,6 +308,8 @@ data Step : State → Command → State → Response → Set where
 ```
 
 This opaque marker type is now a type that the entire module is dependent on. Anyone who imports the module will have to provide an actual type here. I did this to separate my model from my implementation details. Our spec doesn't care about cryptography details, we can do that in a different module that just passes on its results to us.
+
+## Authentication and Quantifier Scope
 
 Let's add authentication next. How to represent session tokens is an implementation detail, let's add a dependency on that existing.
 We also need the status of a session token, and an account.
@@ -557,6 +563,8 @@ record State : Set where
       ∃[ account ] account-at author ≡ just account
 ```
 
+## Chronological Order and Uniqueness
+
 Let's say we also want an ordered list of all posts made in chronological order, newest first.
 
 ```agda
@@ -734,6 +742,8 @@ data Step : State → Command → State → Response → Set where
 ```
 
 `successful-get-post` gets away with not having all the equality guards by reusing the same variable for its before and after state. Other than that it's just more of the same.
+
+## Totality
 
 At this point we have four actions. Let's try to prove that our model is total, meaning that we have a defined outcome for any input:
 
@@ -1622,6 +1632,8 @@ step-is-total before (login username password)
 ... | yes password-is = login-happy-path username password password'
                                          before username-is password-is
 ```
+
+## Adding Failure Cases
 
 Which leads us back to the other issue: our spec not being total. The eagle eyed reader picked up on this when I not so subtly named all our rules `successful-*`. Adding the failure cases isn't hard and doesn't introduce any new gotchas, the my point is just to keep the totality proof up to date with your spec and to introduce it early. If you're not writing it as a function it's very easy to fall into the trap of missing some case and if you're not writing your proofs manually, it's easy to just blame the computer for being too dumb to figure out the proofs when it's an impossible task.
 
