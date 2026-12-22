@@ -1039,17 +1039,13 @@ open import Data.Product                          using (∃-syntax)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_)
 open import Relation.Nullary.Negation.Core        using (¬_)
 
-open import Helpers                               using (_∧_; _∈_)
+open import Helpers                               using (_∧_; _∈_; _∉_)
 
 module FormalTwitter
   (PostId SessionId : Set)
   where
 
 variable a b c : Set
-
-infix 4 _∉_
-_∉_ : a → List a → Set
-x ∉ xs = ¬ (x ∈ xs)
 
 data SessionStatus : Set where
   unused  : SessionStatus
@@ -1144,7 +1140,7 @@ open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; refl; sym
 open import Relation.Nullary.Decidable.Core       using (Dec; yes; no)
 open import Relation.Nullary.Negation.Core        using (¬_)
 
-open import Helpers using (_∈_; here; there; _∧_; CreateNew)
+open import Helpers using (_∈_; here; there; _∧_; _∉_; CreateNew)
 
 module FormalTwitter
   (PostId SessionId : Set)
@@ -1155,10 +1151,6 @@ module FormalTwitter
   where
 
 variable a b c : Set
-
-infix 4 _∉_
-_∉_ : a → List a → Set
-x ∉ xs = ¬ (x ∈ xs)
 
 data SessionStatus : Set where
   unused  : SessionStatus
@@ -1660,7 +1652,7 @@ open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; refl; sym
 open import Relation.Nullary.Decidable.Core       using (Dec; yes; no)
 open import Relation.Nullary.Negation.Core        using (¬_)
 
-open import Helpers                               using (_∈_; here; there; _∧_; CreateNew)
+open import Helpers                               using (_∈_; here; there; _∧_; _∉_; CreateNew)
 
 module FormalTwitter
   (PostId SessionId : Set)
@@ -1671,10 +1663,6 @@ module FormalTwitter
   where
 
 variable a b c : Set
-
-infix 4 _∉_
-_∉_ : a → List a → Set
-x ∉ xs = ¬ (x ∈ xs)
 
 data SessionStatus : Set where
   unused  : SessionStatus
