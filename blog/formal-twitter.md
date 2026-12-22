@@ -1096,7 +1096,7 @@ record State : Set where
       ∧ (pid ∈ used-pids → post-at pid ≢ nothing)
 ```
 
-Then we also want equality. At runtime we would be satisfied with booleans, but for proofs we want a type that either carries the proof of equality or a proof of inequality. `a : Set → (x y : a) → (x ≡ y) ∨ ¬ (x ≡ y)`. But for ease of use we'll use the standard library's version of it: `DecidableEquality a`
+Then we also want equality. At runtime we would be satisfied with booleans, but for proofs we want a type that either carries the proof of equality or a proof of inequality. `(a : Set) → (x y : a) → (x ≡ y) ∨ ¬ (x ≡ y)`. But for ease of use we'll use the standard library's version of it: `DecidableEquality a`
 
 ```agda
 -- ## hide start
