@@ -227,7 +227,7 @@ There, now we've added a requirement that the tweet must also exist after it's b
 
 ## Abstracting Over the Data Structure
 
-So what to do instead? Lists are already essentially just partial functions of `Nat → a`. Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
+So what to do instead? Lists are already essentially just partial functions of `Nat → a`. (Or whatever your indexing type is, `size_t` in C, `usize` in Rust. This is Agda, so we use natural numbers.) Maps are partial functions of `k → v`. So why not just accept this abstraction and go with an opaque function directly?
 
 ```agda
 -- ## hide start
