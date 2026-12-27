@@ -2,7 +2,7 @@
 
 Samuel Kyletoft -- [samuel@kyletoft.se](mailto:samuel@kyletoft.se) -- 21st December 2026 -- [Plaintext available](https://samuel.kyletoft.se/blog/formal-twitter-intro.md)
 
-Back in June, I was toying with implementing a lisp dialect, but ended up too confused about my intended semantics around macros. I started looking at actually applying what I had supposedly learnt back in my programming language theory and logic classes, before getting distracted over midsummer and dropping it.
+Back in June, I was toying with implementing a LISP dialect, but ended up too confused about my intended semantics around macros. I started looking at actually applying what I had supposedly learnt back in my programming language theory and logic classes, before getting distracted over midsummer and dropping it.
 
 Then, later in the summer, I stumbled upon a series of [YouTube videos](https://www.youtube.com/@lambdaxdotone/videos) arguing that we should formalise our core algebras to prevent AI from straying too far from our intended system design. I was interested, but unconvinced and not fully understanding exactly what this meant in practice. I did some more reading but ultimately dropped it.
 

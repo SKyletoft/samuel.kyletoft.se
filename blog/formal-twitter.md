@@ -1090,7 +1090,6 @@ record State : Set where
       ∀ (pid : PostId) →
       pid ∈ newest-first →
       ∃[ p ] post-at pid ≡ just p
-
 -- ## hide end
     only-used-pids :
       ∀ (pid : PostId) →
