@@ -1013,21 +1013,21 @@ CreateNew type =
   ∃[ (used' , sid) ] (¬ (used sid)) ∧ used' sid ∧ (∀ {s} → used s → used' s)
 ```
 
-Though unfortunately type inference breaks the with the ∃ and using unbounded infinite sets here isn't logically sound, so we'll have to fall back to an uglier version with Σ-types.
+Though unfortunately type inference breaks the with the ∃ and using unbounded infinite sets here isn't logically sound, so we'll have to fall back to an uglier version with Σ-types and lists.
 
 ```agda
 -- ## hide start
 open import Agda.Builtin.Sigma                    using (Σ; _,_)
 open import Relation.Nullary.Negation.Core        using (¬_)
-open import Helpers                               using (_×_; _∧_)
+open import Helpers                               using (_×_; _∧_; _∈_; _∉_)
 
 -- ## hide end
-CreateNew : Set → Set₁
+CreateNew : Set → Set
 CreateNew element =
-  (used : element → Set) →
-  Σ ((element → Set) × element) (λ { (used' , el) → ¬ (used el)
-                                                  ∧ used' el
-                                                  ∧ (∀ {s} → used s → used' s) })
+  (us : List element) →
+  Σ ((List element) × element) (λ { (us' , sid) → sid ∉ us
+                                                  ∧ sid ∈ us'
+                                                  ∧ (∀ {s} → s ∈ us → s ∈ us') })
 ```
 
 And to use this we must also add our new postid state tracker to our `State` type and an invariant that all pids we use must agree with the postid state tracker.
